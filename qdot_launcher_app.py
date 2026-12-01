@@ -532,3 +532,215 @@ def main(page: ft.Page):
 
 if __name__ == "__main__":
     ft.run(main)
+
+
+# --- QDOT_LAUNCHER_INTRO_PATCHED ---
+import asyncio as _qdot_asyncio
+import inspect as _qdot_inspect
+import math as _qdot_math
+import flet as _qdot_ft
+
+
+def _qdot_build_boot_overlay():
+    cyan_dot = _qdot_ft.Container(
+        width=18,
+        height=18,
+        bgcolor="#00E5FF",
+        border_radius=_qdot_ft.BorderRadius.all(9),
+        scale=0.6,
+        opacity=0.0,
+        shadow=_qdot_ft.BoxShadow(
+            spread_radius=4,
+            blur_radius=22,
+            color="#00E5FF",
+        ),
+        animate_scale=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    emerald_ring = _qdot_ft.Container(
+        width=84,
+        height=84,
+        bgcolor="transparent",
+        border=_qdot_ft.Border.all(4, "#00FF88"),
+        border_radius=_qdot_ft.BorderRadius.all(42),
+        scale=1.55,
+        opacity=0.0,
+        shadow=_qdot_ft.BoxShadow(
+            spread_radius=1,
+            blur_radius=18,
+            color="#00FF88",
+        ),
+        animate_scale=_qdot_ft.Animation(320, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
+        animate_opacity=_qdot_ft.Animation(240, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    q_slash = _qdot_ft.Container(
+        width=36,
+        height=5,
+        bgcolor="#00FF88",
+        border_radius=_qdot_ft.BorderRadius.all(3),
+        rotate=_qdot_ft.Rotate(angle=_qdot_math.radians(45)),
+        offset=_qdot_ft.Offset(0.55, 0.55),
+        scale=0.2,
+        opacity=0.0,
+        shadow=_qdot_ft.BoxShadow(
+            spread_radius=1,
+            blur_radius=12,
+            color="#00FF88",
+        ),
+        animate_scale=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
+        animate_opacity=_qdot_ft.Animation(200, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    emblem_stack = _qdot_ft.Stack(
+        width=116,
+        height=116,
+        controls=[
+            _qdot_ft.Container(
+                width=116,
+                height=116,
+                alignment=_qdot_ft.Alignment(0, 0),
+                content=emerald_ring,
+            ),
+            _qdot_ft.Container(
+                width=116,
+                height=116,
+                alignment=_qdot_ft.Alignment(0, 0),
+                content=cyan_dot,
+            ),
+            _qdot_ft.Container(
+                width=116,
+                height=116,
+                alignment=_qdot_ft.Alignment(0, 0),
+                content=q_slash,
+            ),
+        ],
+    )
+
+    title_text = _qdot_ft.Text(
+        "QDOT GAMES",
+        size=28,
+        weight=_qdot_ft.FontWeight.W_800,
+        color="#F8FAFC",
+        style=_qdot_ft.TextStyle(letter_spacing=6),
+        opacity=0.0,
+        animate_opacity=_qdot_ft.Animation(280, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    subtitle_text = _qdot_ft.Text(
+        "CONSOLE OS // MOUNTING REGISTRY",
+        size=11,
+        weight=_qdot_ft.FontWeight.W_600,
+        color="#00E5FF",
+        style=_qdot_ft.TextStyle(letter_spacing=2),
+        opacity=0.0,
+        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    bar_fill = _qdot_ft.Container(
+        width=0,
+        height=4,
+        bgcolor="#00FF88",
+        border_radius=_qdot_ft.BorderRadius.all(2),
+        shadow=_qdot_ft.BoxShadow(
+            spread_radius=0,
+            blur_radius=10,
+            color="#00FF88",
+        ),
+        animate=_qdot_ft.Animation(680, _qdot_ft.AnimationCurve.EASE_IN_OUT),
+    )
+
+    bar_track = _qdot_ft.Container(
+        width=280,
+        height=4,
+        bgcolor="#111827",
+        border_radius=_qdot_ft.BorderRadius.all(2),
+        alignment=_qdot_ft.Alignment(-1, 0),
+        opacity=0.0,
+        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+        content=bar_fill,
+    )
+
+    root = _qdot_ft.Container(
+        expand=True,
+        bgcolor="#06080C",
+        alignment=_qdot_ft.Alignment(0, 0),
+        opacity=1.0,
+        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+        content=_qdot_ft.Column(
+            alignment=_qdot_ft.MainAxisAlignment.CENTER,
+            horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
+            spacing=18,
+            controls=[
+                emblem_stack,
+                _qdot_ft.Column(
+                    horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
+                    spacing=6,
+                    controls=[title_text, subtitle_text],
+                ),
+                bar_track,
+            ],
+        ),
+    )
+
+    return root, cyan_dot, emerald_ring, q_slash, title_text, subtitle_text, bar_track, bar_fill
+
+
+def _qdot_wrap_launcher_entry(orig_entry):
+    def _wrapped_entry(page: _qdot_ft.Page, *args, **kwargs):
+        root, cyan_dot, emerald_ring, q_slash, title_text, subtitle_text, bar_track, bar_fill = _qdot_build_boot_overlay()
+        page.bgcolor = "#06080C"
+        page.clean()
+        page.add(root)
+        page.update()
+
+        async def _run_boot_sequence():
+            # Phase 1: Glowing cyan dot pulses in center (~0.50s)
+            cyan_dot.opacity = 1.0
+            cyan_dot.scale = 1.25
+            page.update()
+            await _qdot_asyncio.sleep(0.26)
+
+            cyan_dot.scale = 0.92
+            page.update()
+            await _qdot_asyncio.sleep(0.24)
+
+            # Phase 2: Emerald ring + diagonal slash lock into geometric Q (~0.55s)
+            cyan_dot.scale = 1.05
+            emerald_ring.opacity = 1.0
+            emerald_ring.scale = 1.0
+            page.update()
+            await _qdot_asyncio.sleep(0.24)
+
+            q_slash.opacity = 1.0
+            q_slash.scale = 1.0
+            page.update()
+            await _qdot_asyncio.sleep(0.31)
+
+            # Phase 3: QDOT GAMES + CONSOLE OS // MOUNTING REGISTRY + progress bar (~0.75s)
+            title_text.opacity = 1.0
+            subtitle_text.opacity = 1.0
+            bar_track.opacity = 1.0
+            page.update()
+            await _qdot_asyncio.sleep(0.08)
+
+            bar_fill.width = 280
+            page.update()
+            await _qdot_asyncio.sleep(0.67)
+
+            # Phase 4: Fade out & transition into existing Hub (~0.20s)
+            root.opacity = 0.0
+            page.update()
+            await _qdot_asyncio.sleep(0.20)
+
+            page.clean()
+            res = orig_entry(page, *args, **kwargs)
+            if _qdot_inspect.isawaitable(res):
+                await res
+
+        page.run_task(_run_boot_sequence)
+
+    return _wrapped_entry
+
+main = _qdot_wrap_launcher_entry(main)

@@ -1264,3 +1264,254 @@ if __name__ == "__main__":
         page.add(build_game_view(page))
 
     ft.run(_main)
+
+
+# --- QDOT_MARKET_INTRO_PATCHED ---
+import asyncio as _qdot_mkt_asyncio
+import inspect as _qdot_mkt_inspect
+import flet as _qdot_mkt_ft
+
+
+def _qdot_build_candle(body_h: int, wick_h: int, color: str):
+    wick = _qdot_mkt_ft.Container(
+        width=2,
+        height=wick_h,
+        bgcolor=color,
+        border_radius=_qdot_mkt_ft.BorderRadius.all(1),
+        animate=_qdot_mkt_ft.Animation(110, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+    )
+    body = _qdot_mkt_ft.Container(
+        width=12,
+        height=body_h,
+        bgcolor=color,
+        border_radius=_qdot_mkt_ft.BorderRadius.all(2),
+        shadow=_qdot_mkt_ft.BoxShadow(
+            spread_radius=0,
+            blur_radius=10,
+            color=color,
+        ),
+        animate=_qdot_mkt_ft.Animation(110, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+    )
+    col = _qdot_mkt_ft.Container(
+        width=16,
+        height=74,
+        alignment=_qdot_mkt_ft.Alignment(0, 1),
+        content=_qdot_mkt_ft.Stack(
+            width=16,
+            height=74,
+            controls=[
+                _qdot_mkt_ft.Container(
+                    width=16,
+                    height=74,
+                    alignment=_qdot_mkt_ft.Alignment(0, 0),
+                    content=wick,
+                ),
+                _qdot_mkt_ft.Container(
+                    width=16,
+                    height=74,
+                    alignment=_qdot_mkt_ft.Alignment(0, 0),
+                    content=body,
+                ),
+            ],
+        ),
+    )
+    return col, body, wick
+
+
+def _qdot_build_market_overlay():
+    candles_spec = [
+        (18, 30, "#FF2A5F"),
+        (26, 40, "#00FF88"),
+        (20, 34, "#FF2A5F"),
+        (32, 48, "#00FF88"),
+        (24, 38, "#00FF88"),
+    ]
+    candle_widgets = [_qdot_build_candle(bh, wh, c) for bh, wh, c in candles_spec]
+
+    chart_icon = _qdot_mkt_ft.Icon(
+        _qdot_mkt_ft.Icons.CANDLESTICK_CHART,
+        size=46,
+        color="#00FF88",
+        opacity=0.0,
+        scale=0.6,
+        animate_opacity=_qdot_mkt_ft.Animation(220, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_mkt_ft.Animation(260, _qdot_mkt_ft.AnimationCurve.EASE_OUT_BACK),
+    )
+
+    candles_row = _qdot_mkt_ft.Row(
+        alignment=_qdot_mkt_ft.MainAxisAlignment.CENTER,
+        vertical_alignment=_qdot_mkt_ft.CrossAxisAlignment.END,
+        spacing=10,
+        controls=[cw[0] for cw in candle_widgets] + [chart_icon],
+    )
+
+    title_text = _qdot_mkt_ft.Text(
+        "QDOT MARKET",
+        size=26,
+        weight=_qdot_mkt_ft.FontWeight.W_800,
+        color="#F8FAFC",
+        style=_qdot_mkt_ft.TextStyle(letter_spacing=5),
+        opacity=0.0,
+        animate_opacity=_qdot_mkt_ft.Animation(240, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+    )
+
+    sub_text = _qdot_mkt_ft.Text(
+        "Mounting 115+ Equities • Syncing Stochastic Core...",
+        size=12,
+        weight=_qdot_mkt_ft.FontWeight.W_500,
+        color="#00FF88",
+        opacity=0.0,
+        animate_opacity=_qdot_mkt_ft.Animation(240, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+    )
+
+    bar_fill = _qdot_mkt_ft.Container(
+        width=0,
+        height=4,
+        bgcolor="#00FF88",
+        border_radius=_qdot_mkt_ft.BorderRadius.all(2),
+        shadow=_qdot_mkt_ft.BoxShadow(
+            spread_radius=0,
+            blur_radius=10,
+            color="#00FF88",
+        ),
+        animate=_qdot_mkt_ft.Animation(520, _qdot_mkt_ft.AnimationCurve.EASE_IN_OUT),
+    )
+
+    bar_track = _qdot_mkt_ft.Container(
+        width=300,
+        height=4,
+        bgcolor="#111827",
+        border_radius=_qdot_mkt_ft.BorderRadius.all(2),
+        alignment=_qdot_mkt_ft.Alignment(-1, 0),
+        opacity=0.0,
+        animate_opacity=_qdot_mkt_ft.Animation(200, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        content=bar_fill,
+    )
+
+    root = _qdot_mkt_ft.Container(
+        expand=True,
+        bgcolor="#06080C",
+        alignment=_qdot_mkt_ft.Alignment(0, 0),
+        opacity=1.0,
+        animate_opacity=_qdot_mkt_ft.Animation(180, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        content=_qdot_mkt_ft.Column(
+            alignment=_qdot_mkt_ft.MainAxisAlignment.CENTER,
+            horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
+            spacing=18,
+            controls=[
+                candles_row,
+                _qdot_mkt_ft.Column(
+                    horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
+                    spacing=6,
+                    controls=[title_text, sub_text],
+                ),
+                bar_track,
+            ],
+        ),
+    )
+    return root, candle_widgets, chart_icon, title_text, sub_text, bar_track, bar_fill
+
+
+def _qdot_is_market_launch(args, kwargs, fn_name: str) -> bool:
+    if "market" in fn_name.lower():
+        return True
+    for a in args:
+        s = str(a).lower()
+        if "qdotmarket" in s or "qdot_market" in s or "market" in s:
+            return True
+    for v in kwargs.values():
+        s = str(v).lower()
+        if "qdotmarket" in s or "qdot_market" in s or "market" in s:
+            return True
+    return False
+
+
+def _qdot_extract_page(args, kwargs):
+    if "page" in kwargs and kwargs["page"] is not None:
+        return kwargs["page"]
+    for a in args:
+        if hasattr(a, "run_task") and hasattr(a, "update"):
+            return a
+        if hasattr(a, "page") and hasattr(a.page, "run_task"):
+            return a.page
+    return None
+
+
+def _qdot_wrap_market_launcher(orig_fn):
+    def _wrapped_market_launcher(*args, **kwargs):
+        if not _qdot_is_market_launch(args, kwargs, getattr(orig_fn, "__name__", "")):
+            return orig_fn(*args, **kwargs)
+
+        page = _qdot_extract_page(args, kwargs)
+        if page is None:
+            return orig_fn(*args, **kwargs)
+
+        root, candle_widgets, chart_icon, title_text, sub_text, bar_track, bar_fill = _qdot_build_market_overlay()
+        page.bgcolor = "#06080C"
+        page.clean()
+        page.add(root)
+        page.update()
+
+        async def _run_market_intro():
+            # Phase 1: 5 candlestick bars tick dynamically (~0.70s)
+            tick_frames = [
+                [(22, 34, "#00FF88"), (16, 28, "#FF2A5F"), (28, 42, "#00FF88"), (19, 31, "#FF2A5F"), (30, 44, "#00FF88")],
+                [(15, 27, "#FF2A5F"), (29, 43, "#00FF88"), (22, 36, "#FF2A5F"), (34, 48, "#00FF88"), (26, 40, "#FF2A5F")],
+                [(24, 38, "#00FF88"), (20, 32, "#FF2A5F"), (34, 50, "#00FF88"), (28, 42, "#00FF88"), (38, 54, "#00FF88")],
+                [(18, 30, "#FF2A5F"), (26, 40, "#00FF88"), (30, 46, "#00FF88"), (36, 52, "#00FF88"), (44, 60, "#00FF88")],
+            ]
+            for frame in tick_frames:
+                for (_, body, wick), (bh, wh, color) in zip(candle_widgets, frame):
+                    body.height = bh
+                    body.bgcolor = color
+                    body.shadow.color = color
+                    wick.height = wh
+                    wick.bgcolor = color
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.17)
+
+            # Phase 2: Snap into upward bull-run next to ft.Icons.CANDLESTICK_CHART (~0.40s)
+            bull_run = [
+                (16, 26, "#00FF88"),
+                (24, 36, "#00FF88"),
+                (34, 48, "#00FF88"),
+                (44, 58, "#00FF88"),
+                (56, 70, "#00FF88"),
+            ]
+            for (_, body, wick), (bh, wh, color) in zip(candle_widgets, bull_run):
+                body.height = bh
+                body.bgcolor = color
+                body.shadow.color = color
+                wick.height = wh
+                wick.bgcolor = color
+            chart_icon.opacity = 1.0
+            chart_icon.scale = 1.0
+            page.update()
+            await _qdot_mkt_asyncio.sleep(0.40)
+
+            # Phase 3: Reveal QDOT MARKET + Mounting 115+ Equities bar (~0.55s)
+            title_text.opacity = 1.0
+            sub_text.opacity = 1.0
+            bar_track.opacity = 1.0
+            page.update()
+            await _qdot_mkt_asyncio.sleep(0.06)
+
+            bar_fill.width = 300
+            page.update()
+            await _qdot_mkt_asyncio.sleep(0.49)
+
+            # Phase 4: Transition seamlessly into QDotMarket Exchange screen (~0.15s)
+            root.opacity = 0.0
+            page.update()
+            await _qdot_mkt_asyncio.sleep(0.15)
+
+            page.clean()
+            res = orig_fn(*args, **kwargs)
+            if _qdot_mkt_inspect.isawaitable(res):
+                await res
+
+        page.run_task(_run_market_intro)
+
+    return _wrapped_market_launcher
+
+QDotMarketView._refresh_market = _qdot_wrap_market_launcher(QDotMarketView._refresh_market)
