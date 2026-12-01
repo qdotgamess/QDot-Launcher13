@@ -1,877 +1,1787 @@
-"""
-QDot Launcher - console platform hub by QDot Games.  Operator: LoyalWQ
-Flet >= 0.80  |  entry: ft.run(main)
-
-Platform only: no in-game data (cash, debt, formulas) is ever shown here.
-Games are plugged in through games_registry.json. Each installed game names an
-entry_module exposing build_game_view(page, on_exit=None).
-"""
-import importlib
+import asyncio
+import hashlib
 import json
 import os
-import platform
-import sys
 import tempfile
-import time
-import traceback
+from typing import Any, Dict, List, Optional
 
 import flet as ft
+import httpx
 
-LAUNCHER_VERSION = "1.0.0"
-PROFILE_NAME = "qdot_launcher_profile.json"
+from qdot_game_bridge import (
+    BG_CARD,
+    BG_ELEVATED,
+    BG_OBSIDIAN,
+    BG_SURFACE,
+    BORDER_SUBTLE,
+    NEON_AMBER,
+    NEON_CYAN,
+    NEON_EMERALD,
+    NEON_ROSE,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    QDotMarketBridge,
+    get_storage_dir,
+)
 
-BG = "#06080C"
-CARD = "#0D1219"
-CARD2 = "#121A24"
-LINE = "#1B2735"
-EM = "#00FF88"
-CY = "#00E5FF"
-RED = "#FF2A5F"
-AMB = "#FFB020"
-TXT = "#E8F0F7"
-DIM = "#7B8CA0"
+# ==============================================================================
+# QDOT LAUNCHER v2.0 - CLOUD FRONTEND (FLET >= 0.80.0)
+# QDot Games | Internal Division: QDot Studuo | contact.qdotgames@gmail.com
+# ==============================================================================
 
-DEFAULT_REGISTRY = {
-    "games": [
-        {"id": "qdot_market", "title": "QDotMarket", "subtitle": "Quant Equity & Litigation Sim",
-         "genre": "Simulation / Strategy", "version": "v1.2", "folder": "games/QDotMarket",
-         "entry_module": "qdot_game_bridge", "entry_function": "build_game_view", "installed": True,
-         "icon": "CANDLESTICK_CHART", "accent": EM, "status_label": "INSTALLED",
-         "required_files": ["games/QDotMarket/engine/core/market_data.py",
-                            "games/QDotMarket/engine/math/math_engine.py"]},
-        {"id": "shadow_syndicate", "title": "Shadow Syndicate", "subtitle": "Tactical Heist & Underground Ops",
-         "genre": "Stealth / RPG", "version": "v0.9-DEV", "folder": "games/ShadowSyndicate",
-         "entry_module": None, "installed": False, "icon": "VISIBILITY_OFF", "accent": CY,
-         "status_label": "READY FOR DEPLOYMENT", "required_files": []},
-        {"id": "expansion_slot_3", "title": "Expansion Slot #3",
-         "subtitle": "Drop a folder into games/ and add an entry here", "genre": "Open Slot",
-         "version": "-", "entry_module": None, "installed": False, "icon": "ADD_BOX", "accent": DIM,
-         "status_label": "OPEN SLOT", "required_files": []},
-    ]
-}
+DEFAULT_QDOT_API_URL = "https://qdot-cloud-api.onrender.com"
+QDOT_API_URL = os.environ.get("QDOT_API_URL", DEFAULT_QDOT_API_URL).rstrip("/")
+LAUNCHER_VERSION = "2.0.0"
 
-
-# ---------------------------------------------------------------- helpers
-def _ic(name):
-    return getattr(ft.Icons, name, ft.Icons.CIRCLE)
-
-
-def _a(color, op):
-    try:
-        return ft.Colors.with_opacity(op, color)
-    except Exception:
-        return color
-
-
-def _border(color, width=1):
-    try:
-        return ft.Border.all(width, color)
-    except Exception:
-        return ft.border.all(width, color)
+DEFAULT_GAMES_CATALOG: List[Dict[str, Any]] = [
+    {
+        "id": "QDotMarket",
+        "title": "QDot Market",
+        "genre": "Quantitative Exchange Simulation",
+        "status": "ACTIVE",
+        "featured": True,
+        "patch_notes": "Calibrated market ticks and cloud portfolio sync.",
+        "entry": "bridge:QDotMarket",
+    },
+    {
+        "id": "QDotProtocol",
+        "title": "QDot Protocol",
+        "genre": "Tactical Sector Operations",
+        "status": "LOCKED",
+        "featured": True,
+        "patch_notes": "Scheduled for upcoming Studio Expansion.",
+        "entry": "expansion",
+    },
+]
 
 
-def _upd(c):
-    try:
-        c.update()
-    except Exception:
-        pass
+def load_games_registry() -> List[Dict[str, Any]]:
+    registry_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "games_registry.json")
+    if os.path.exists(registry_path):
+        try:
+            with open(registry_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list) and data:
+                return data
+            if isinstance(data, dict) and isinstance(data.get("games"), list):
+                return data["games"]
+        except Exception:
+            pass
+    return list(DEFAULT_GAMES_CATALOG)
 
 
-def _t(value, size=13, color=TXT, bold=False, **kw):
-    return ft.Text(str(value), size=size, color=color,
-                   weight=ft.FontWeight.BOLD if bold else ft.FontWeight.NORMAL, **kw)
+def compute_sha256(payload: Dict[str, Any]) -> str:
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-def _card(content, accent=None, padding=14, **kw):
-    return ft.Container(content=content, bgcolor=CARD, border_radius=18, padding=padding,
-                        border=_border(_a(accent, 0.45) if accent else LINE), **kw)
+class QDotCloudClient:
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url
+        self.operator_key: Optional[str] = None
+        self.cache_dir = get_storage_dir()
+
+    def _cache_path(self, name: str) -> str:
+        return os.path.join(self.cache_dir, f"{name}.json")
+
+    def save_cache(self, name: str, data: Any) -> None:
+        try:
+            with open(self._cache_path(name), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+        except Exception:
+            pass
+
+    def load_cache(self, name: str, default: Any = None) -> Any:
+        try:
+            p = self._cache_path(name)
+            if os.path.exists(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    return json.load(f)
+        except Exception:
+            pass
+        return default
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        json_body: Optional[Dict[str, Any]] = None,
+        params: Optional[Dict[str, Any]] = None,
+        operator: bool = False,
+    ) -> Dict[str, Any]:
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
+        if operator and self.operator_key:
+            headers["X-Operator-Key"] = self.operator_key
+
+        url = f"{self.base_url}{path}"
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            resp = await client.request(
+                method=method,
+                url=url,
+                json=json_body,
+                params=params,
+                headers=headers,
+            )
+            data = resp.json() if resp.content else {}
+            if resp.status_code >= 400:
+                detail = data.get("detail", "Request failed.") if isinstance(data, dict) else "Request failed."
+                raise RuntimeError(str(detail))
+            return data if isinstance(data, dict) else {"data": data}
 
 
-def _btn(label, icon=None, color=EM, on_click=None, solid=True, expand=False):
-    fg = BG if solid else color
-    items = ([ft.Icon(_ic(icon), color=fg, size=18)] if icon else []) + [_t(label, 13, fg, True)]
-    return ft.Container(
-        content=ft.Row(items, alignment=ft.MainAxisAlignment.CENTER, spacing=8, tight=not expand),
-        bgcolor=color if solid else _a(color, 0.10), border=None if solid else _border(_a(color, 0.5)),
-        border_radius=14, padding=ft.Padding(left=18, top=12, right=18, bottom=12),
-        on_click=on_click, ink=True, expand=expand)
-
-
-def _badge(label, color):
-    return ft.Container(content=_t(label, 10, color, True), bgcolor=_a(color, 0.14), border_radius=10,
-                        padding=ft.Padding(left=9, top=4, right=9, bottom=4))
-
-
-def _icon_tile(icon, color, size=46):
-    return ft.Container(content=ft.Icon(_ic(icon), color=color, size=size * 0.55), width=size, height=size,
-                        bgcolor=_a(color, 0.12), border_radius=14, alignment=ft.Alignment(0, 0))
-
-
-def _fmt_time(sec):
-    sec = int(sec)
-    h, m = sec // 3600, (sec % 3600) // 60
-    if h:
-        return f"{h}h {m:02d}m"
-    return f"{m}m" if m else ("<1m" if sec else "0m")
-
-
-def _storage_dir():
-    base = os.environ.get("FLET_APP_STORAGE_DATA") or tempfile.gettempdir()
-    try:
-        os.makedirs(base, exist_ok=True)
-    except Exception:
-        base = tempfile.gettempdir()
-    return base
-
-
-def _app_dir():
-    return os.path.dirname(os.path.abspath(__file__))
-
-
-def _find(rel):
-    for base in (_app_dir(), os.getcwd(), os.path.dirname(_app_dir())):
-        p = os.path.join(base, rel)
-        if os.path.exists(p):
-            return p
-    return os.path.join(_app_dir(), rel)
-
-
-def load_registry():
-    try:
-        with open(_find("games_registry.json"), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        games = [g for g in data.get("games", []) if isinstance(g, dict) and g.get("title")]
-        if games:
-            return games
-    except Exception:
-        pass
-    return DEFAULT_REGISTRY["games"]
-
-
-# ------------------------------------------------------------------ app
-class QDotLauncher:
-    def __init__(self, page):
+class QDotLauncherApp:
+    def __init__(self, page: ft.Page) -> None:
         self.page = page
-        self.games = load_registry()
-        self.tab = 0
-        self.profile = self._load_profile()
-        self.session = None  # (game_id, start_time)
-        self.verify_results = None
-        self.body = ft.Container(expand=True)
-        self.nav = ft.Row(spacing=6)
+        self.api = QDotCloudClient(QDOT_API_URL)
+        self.session: Optional[Dict[str, Any]] = None
+        self.remote_config: Dict[str, Any] = self.api.load_cache(
+            "remote_config",
+            {
+                "broadcast_active": False,
+                "broadcast_message": "",
+                "broadcast_level": "info",
+                "min_launcher_version": LAUNCHER_VERSION,
+                "games_override": {},
+            },
+        )
+        self.games_catalog: List[Dict[str, Any]] = load_games_registry()
+        self.current_tab = "hub"
+        self.active_chat_channel = "global"
+        self.active_chat_title = "Global Lounge"
+        self.intro_skipped = False
+        self.secret_revealed = False
+        self.in_game = False
 
-    # ------------------------------------------------------ profile
-    def _profile_path(self):
-        return os.path.join(_storage_dir(), PROFILE_NAME)
+        # File pickers for Operator Snapshot Export/Restore
+        self.export_picker = ft.FilePicker()
+        self.restore_picker = ft.FilePicker()
+        self.export_picker.on_result = self._handle_export_picker
+        self.restore_picker.on_result = self._handle_restore_picker
+        self.pending_snapshot_data: Optional[Dict[str, Any]] = None
 
-    def _load_profile(self):
-        base = {"launches": {}, "playtime": {}, "verified": False}
+        self.root_container = ft.Container(expand=True, bgcolor=BG_OBSIDIAN)
+
+    def notify(self, message: str, color: str = NEON_EMERALD) -> None:
+        snack = ft.SnackBar(
+            content=ft.Text(message, color=TEXT_PRIMARY, weight=ft.FontWeight.W_500),
+            bgcolor=BG_ELEVATED,
+            duration=3000,
+        )
         try:
-            with open(self._profile_path(), "r", encoding="utf-8") as f:
-                raw = json.load(f)
-            if isinstance(raw, dict):
-                for k in base:
-                    if k in raw:
-                        base[k] = raw[k]
+            self.page.open(snack)
+        except Exception:
+            self.page.snack_bar = snack
+            snack.open = True
+            self.page.update()
+
+    # --------------------------------------------------------------------------
+    # BOOTSTRAP & CINEMATIC INTRO
+    # --------------------------------------------------------------------------
+    async def start(self) -> None:
+        self.page.title = "QDot Launcher"
+        self.page.bgcolor = BG_OBSIDIAN
+        self.page.padding = 0
+        self.page.theme_mode = ft.ThemeMode.DARK
+        self.page.overlay.extend([self.export_picker, self.restore_picker])
+
+        self.page.add(self.root_container)
+        self.page.run_task(self._fetch_remote_config)
+        await self._play_boot_intro()
+
+    async def _fetch_remote_config(self) -> None:
+        try:
+            cfg = await self.api.request("GET", "/config/remote")
+            self.remote_config = cfg
+            self.api.save_cache("remote_config", cfg)
         except Exception:
             pass
-        return base
 
-    def _save_profile(self):
+    async def _play_boot_intro(self) -> None:
+        logo_scale = ft.Container(
+            opacity=0.0,
+            animate_opacity=600,
+            content=ft.Column(
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=12,
+                controls=[
+                    ft.Container(
+                        width=88,
+                        height=88,
+                        border_radius=22,
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(2, NEON_EMERALD),
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Icon(ft.Icons.BOLT, color=NEON_EMERALD, size=44),
+                    ),
+                    ft.Text("QDOT GAMES", size=30, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                    ft.Text("QDOT STUDUO", size=13, weight=ft.FontWeight.W_600, color=NEON_CYAN),
+                ],
+            ),
+        )
+
+        skip_hint = ft.Container(
+            alignment=ft.Alignment(0, 0.85),
+            content=ft.Text("TAP ANYWHERE TO CONTINUE", size=11, color=TEXT_MUTED),
+        )
+
+        intro_stack = ft.GestureDetector(
+            on_tap=lambda e: self._skip_intro(),
+            content=ft.Stack(
+                expand=True,
+                controls=[
+                    ft.Container(expand=True, bgcolor=BG_OBSIDIAN),
+                    ft.Container(expand=True, alignment=ft.Alignment(0, 0), content=logo_scale),
+                    skip_hint,
+                ],
+            ),
+        )
+
+        self.root_container.content = intro_stack
+        self.page.update()
+
+        await asyncio.sleep(0.15)
+        if not self.intro_skipped:
+            logo_scale.opacity = 1.0
+            self.page.update()
+
+        for _ in range(18):
+            if self.intro_skipped:
+                break
+            await asyncio.sleep(0.1)
+
+        self._show_auth_screen()
+
+    def _skip_intro(self) -> None:
+        self.intro_skipped = True
+        self._show_auth_screen()
+
+    # --------------------------------------------------------------------------
+    # AUTHENTICATION & 3-TIER RECOVERY SCREENS
+    # --------------------------------------------------------------------------
+    def _show_auth_screen(self) -> None:
+        username_tf = ft.TextField(
+            label="Username",
+            bgcolor=BG_SURFACE,
+            border_color=BORDER_SUBTLE,
+            focused_border_color=NEON_EMERALD,
+            color=TEXT_PRIMARY,
+            prefix_icon=ft.Icons.PERSON_OUTLINE,
+        )
+        password_tf = ft.TextField(
+            label="Password",
+            password=True,
+            can_reveal_password=True,
+            bgcolor=BG_SURFACE,
+            border_color=BORDER_SUBTLE,
+            focused_border_color=NEON_EMERALD,
+            color=TEXT_PRIMARY,
+            prefix_icon=ft.Icons.LOCK_OUTLINE,
+        )
+        status_msg = ft.Text("", size=12, color=NEON_ROSE)
+
+        async def do_login(e: Any) -> None:
+            uname = (username_tf.value or "").strip()
+            pwd = password_tf.value or ""
+            if not uname or not pwd:
+                status_msg.value = "Enter both username and password."
+                self.page.update()
+                return
+            try:
+                res = await self.api.request(
+                    "POST", "/auth/login", {"username": uname, "password": pwd}
+                )
+                self.session = res
+                if res.get("is_operator"):
+                    self.api.operator_key = pwd
+                self.api.save_cache("last_session", res)
+                self.current_tab = "hub"
+                self._show_main_shell()
+            except Exception as ex:
+                cached = self.api.load_cache("last_session")
+                if cached and cached.get("username") == uname.lower() and not uname.lower() == "loyalwq":
+                    self.session = cached
+                    self.notify("Connected in Offline Mode.", NEON_AMBER)
+                    self._show_main_shell()
+                    return
+                status_msg.value = str(ex)
+                self.page.update()
+
+        async def do_signup(e: Any) -> None:
+            uname = (username_tf.value or "").strip()
+            pwd = password_tf.value or ""
+            if len(uname) < 3 or len(pwd) < 6:
+                status_msg.value = "Username (3+ chars) and password (6+ chars) required."
+                self.page.update()
+                return
+            try:
+                res = await self.api.request(
+                    "POST", "/auth/signup", {"username": uname, "password": pwd}
+                )
+                self.session = res
+                self.api.save_cache("last_session", res)
+                self._show_post_signup_credentials_modal(res)
+            except Exception as ex:
+                status_msg.value = str(ex)
+                self.page.update()
+
+        card = ft.Container(
+            width=420,
+            bgcolor=BG_CARD,
+            border=ft.border.all(1, BORDER_SUBTLE),
+            border_radius=16,
+            padding=28,
+            content=ft.Column(
+                spacing=16,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[
+                    ft.Row(
+                        spacing=10,
+                        controls=[
+                            ft.Icon(ft.Icons.SHIELD, color=NEON_EMERALD, size=26),
+                            ft.Column(
+                                spacing=1,
+                                controls=[
+                                    ft.Text("QDOT LAUNCHER", size=20, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                                    ft.Text("Player Access Portal", size=12, color=NEON_CYAN),
+                                ],
+                            ),
+                        ],
+                    ),
+                    username_tf,
+                    password_tf,
+                    status_msg,
+                    ft.Row(
+                        spacing=10,
+                        controls=[
+                            ft.ElevatedButton(
+                                "SIGN IN",
+                                expand=True,
+                                bgcolor=NEON_EMERALD,
+                                color=BG_OBSIDIAN,
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10)),
+                                on_click=lambda e: self.page.run_task(do_login, e),
+                            ),
+                            ft.OutlinedButton(
+                                "CREATE ACCOUNT",
+                                expand=True,
+                                style=ft.ButtonStyle(
+                                    color=NEON_CYAN,
+                                    side=ft.BorderSide(1, NEON_CYAN),
+                                    shape=ft.RoundedRectangleBorder(radius=10),
+                                ),
+                                on_click=lambda e: self.page.run_task(do_signup, e),
+                            ),
+                        ],
+                    ),
+                    ft.TextButton(
+                        "Forgot Password / Account Recovery",
+                        icon=ft.Icons.HELP_OUTLINE,
+                        style=ft.ButtonStyle(color=TEXT_MUTED),
+                        on_click=lambda e: self._open_recovery_modal(),
+                    ),
+                ],
+            ),
+        )
+
+        self.root_container.content = ft.Container(
+            expand=True,
+            alignment=ft.Alignment(0, 0),
+            padding=16,
+            content=card,
+        )
+        self.page.update()
+
+    def _show_post_signup_credentials_modal(self, account: Dict[str, Any]) -> None:
+        friend_id = account.get("friend_id", "")
+        secret_code = account.get("secret_code", "")
+
+        def copy_code(e: Any) -> None:
+            try:
+                self.page.set_clipboard(secret_code)
+            except Exception:
+                pass
+            self.notify("16-character Secret Code copied.", NEON_EMERALD)
+
+        def proceed_to_email(e: Any) -> None:
+            self.page.close(dlg)
+            self._show_recovery_email_screen()
+
+        dlg = ft.AlertDialog(
+            modal=True,
+            bgcolor=BG_CARD,
+            title=ft.Row(
+                spacing=8,
+                controls=[
+                    ft.Icon(ft.Icons.VERIFIED_USER, color=NEON_EMERALD),
+                    ft.Text("Account Identity Issued", color=TEXT_PRIMARY, weight=ft.FontWeight.BOLD),
+                ],
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=12,
+                controls=[
+                    ft.Text(
+                        "Save your Public Friend ID and Secret Recovery Code. Your Secret Code is required for instant password resets.",
+                        size=12,
+                        color=TEXT_MUTED,
+                    ),
+                    ft.Container(
+                        bgcolor=BG_SURFACE,
+                        border=ft.border.all(1, NEON_CYAN),
+                        border_radius=10,
+                        padding=12,
+                        content=ft.Column(
+                            spacing=4,
+                            controls=[
+                                ft.Text("PUBLIC FRIEND ID", size=10, color=NEON_CYAN),
+                                ft.Text(friend_id, size=18, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                            ],
+                        ),
+                    ),
+                    ft.Container(
+                        bgcolor=BG_SURFACE,
+                        border=ft.border.all(1, NEON_EMERALD),
+                        border_radius=10,
+                        padding=12,
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Column(
+                                    spacing=4,
+                                    controls=[
+                                        ft.Text("16-CHAR SECRET RECOVERY CODE", size=10, color=NEON_EMERALD),
+                                        ft.Text(secret_code, size=15, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                                    ],
+                                ),
+                                ft.IconButton(
+                                    icon=ft.Icons.COPY,
+                                    icon_color=NEON_EMERALD,
+                                    on_click=copy_code,
+                                ),
+                            ],
+                        ),
+                    ),
+                ],
+            ),
+            actions=[
+                ft.ElevatedButton(
+                    "CONTINUE",
+                    bgcolor=NEON_EMERALD,
+                    color=BG_OBSIDIAN,
+                    on_click=proceed_to_email,
+                )
+            ],
+        )
+        self.page.open(dlg)
+
+    def _show_recovery_email_screen(self) -> None:
+        email_tf = ft.TextField(
+            label="Recovery Email (Optional)",
+            bgcolor=BG_SURFACE,
+            border_color=BORDER_SUBTLE,
+            focused_border_color=NEON_CYAN,
+            color=TEXT_PRIMARY,
+            prefix_icon=ft.Icons.EMAIL_OUTLINED,
+        )
+        msg_txt = ft.Text("", size=12, color=NEON_ROSE)
+
+        async def save_email(e: Any) -> None:
+            email = (email_tf.value or "").strip()
+            if not email:
+                msg_txt.value = "Enter an email address or tap Skip."
+                self.page.update()
+                return
+            try:
+                await self.api.request(
+                    "POST",
+                    "/auth/set-recovery-email",
+                    {"username": self.session["username"], "recovery_email": email},
+                )
+                self.session["recovery_email"] = email
+                self.notify("Recovery email saved privately.", NEON_EMERALD)
+                self._show_main_shell()
+            except Exception as ex:
+                msg_txt.value = str(ex)
+                self.page.update()
+
+        card = ft.Container(
+            width=420,
+            bgcolor=BG_CARD,
+            border=ft.border.all(1, BORDER_SUBTLE),
+            border_radius=16,
+            padding=28,
+            content=ft.Column(
+                spacing=14,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[
+                    ft.Icon(ft.Icons.MARK_EMAIL_READ, color=NEON_CYAN, size=36),
+                    ft.Text("Optional Recovery Email", size=20, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                    ft.Text(
+                        "Add a recovery email for human-verified account support if you ever lose your Secret Code.",
+                        size=12,
+                        color=TEXT_MUTED,
+                    ),
+                    email_tf,
+                    msg_txt,
+                    ft.Row(
+                        spacing=10,
+                        controls=[
+                            ft.ElevatedButton(
+                                "SAVE",
+                                expand=True,
+                                bgcolor=NEON_EMERALD,
+                                color=BG_OBSIDIAN,
+                                on_click=lambda e: self.page.run_task(save_email, e),
+                            ),
+                            ft.OutlinedButton(
+                                "SKIP",
+                                expand=True,
+                                style=ft.ButtonStyle(color=TEXT_MUTED, side=ft.BorderSide(1, BORDER_SUBTLE)),
+                                on_click=lambda e: self._show_main_shell(),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        )
+        self.root_container.content = ft.Container(
+            expand=True, alignment=ft.Alignment(0, 0), padding=16, content=card
+        )
+        self.page.update()
+
+    def _open_recovery_modal(self) -> None:
+        uname_tf = ft.TextField(label="Username", bgcolor=BG_SURFACE, color=TEXT_PRIMARY)
+        code_tf = ft.TextField(label="16-Char Secret Code (XXXX-XXXX-XXXX-XXXX)", bgcolor=BG_SURFACE, color=TEXT_PRIMARY)
+        email_tf = ft.TextField(label="Recovery Email", bgcolor=BG_SURFACE, color=TEXT_PRIMARY)
+        new_pwd_tf = ft.TextField(label="New Password (6+ chars)", password=True, bgcolor=BG_SURFACE, color=TEXT_PRIMARY)
+        feedback = ft.Text("", size=12, color=NEON_CYAN)
+
+        async def tier1_reset(e: Any) -> None:
+            try:
+                res = await self.api.request(
+                    "POST",
+                    "/auth/recover-code",
+                    {
+                        "username": (uname_tf.value or "").strip(),
+                        "secret_code": (code_tf.value or "").strip(),
+                        "new_password": new_pwd_tf.value or "",
+                    },
+                )
+                feedback.value = res.get("message", "Password reset complete.")
+                feedback.color = NEON_EMERALD
+            except Exception as ex:
+                feedback.value = str(ex)
+                feedback.color = NEON_ROSE
+            self.page.update()
+
+        async def tier2_ticket(e: Any) -> None:
+            try:
+                res = await self.api.request(
+                    "POST",
+                    "/auth/create-ticket",
+                    {
+                        "username": (uname_tf.value or "").strip(),
+                        "recovery_email": (email_tf.value or "").strip(),
+                    },
+                )
+                feedback.value = res.get("message", "Ticket created.")
+                feedback.color = NEON_CYAN
+            except Exception as ex:
+                feedback.value = str(ex)
+                feedback.color = NEON_ROSE
+            self.page.update()
+
+        async def tier3_check_and_reset(e: Any) -> None:
+            uname = (uname_tf.value or "").strip()
+            if not uname:
+                feedback.value = "Enter your username first."
+                feedback.color = NEON_ROSE
+                self.page.update()
+                return
+            try:
+                status_res = await self.api.request("GET", "/auth/ticket-status", params={"username": uname})
+                st = status_res.get("status", "none")
+                if st == "approved":
+                    if len(new_pwd_tf.value or "") < 6:
+                        feedback.value = "Ticket APPROVED! Enter your new password (6+ chars) and tap Check Approval & Reset again."
+                        feedback.color = NEON_EMERALD
+                    else:
+                        await self.api.request(
+                            "POST",
+                            "/auth/reset-by-approval",
+                            {"username": uname, "new_password": new_pwd_tf.value},
+                        )
+                        feedback.value = "Password reset complete! You may close this dialog and sign in."
+                        feedback.color = NEON_EMERALD
+                elif st == "pending":
+                    feedback.value = "Ticket status: PENDING Operator review."
+                    feedback.color = NEON_AMBER
+                else:
+                    feedback.value = "No active recovery ticket found."
+                    feedback.color = TEXT_MUTED
+            except Exception as ex:
+                feedback.value = str(ex)
+                feedback.color = NEON_ROSE
+            self.page.update()
+
+        dlg = ft.AlertDialog(
+            modal=True,
+            bgcolor=BG_CARD,
+            title=ft.Text("Account Recovery", color=TEXT_PRIMARY, weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                width=420,
+                content=ft.Column(
+                    tight=True,
+                    spacing=10,
+                    scroll=ft.ScrollMode.AUTO,
+                    controls=[
+                        uname_tf,
+                        ft.Text("Tier 1: Instant Reset via Secret Code", size=12, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+                        code_tf,
+                        new_pwd_tf,
+                        ft.ElevatedButton(
+                            "RESET WITH SECRET CODE",
+                            bgcolor=NEON_EMERALD,
+                            color=BG_OBSIDIAN,
+                            on_click=lambda e: self.page.run_task(tier1_reset, e),
+                        ),
+                        ft.Divider(color=BORDER_SUBTLE),
+                        ft.Text("Tier 2 & 3: Operator Email Verification", size=12, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                        email_tf,
+                        ft.Row(
+                            spacing=8,
+                            controls=[
+                                ft.OutlinedButton(
+                                    "SUBMIT TICKET",
+                                    expand=True,
+                                    on_click=lambda e: self.page.run_task(tier2_ticket, e),
+                                ),
+                                ft.OutlinedButton(
+                                    "CHECK APPROVAL & RESET",
+                                    expand=True,
+                                    on_click=lambda e: self.page.run_task(tier3_check_and_reset, e),
+                                ),
+                            ],
+                        ),
+                        feedback,
+                    ],
+                ),
+            ),
+            actions=[
+                ft.TextButton("CLOSE", on_click=lambda e: self.page.close(dlg)),
+            ],
+        )
+        self.page.open(dlg)
+
+    # --------------------------------------------------------------------------
+    # MAIN APPLICATION SHELL
+    # --------------------------------------------------------------------------
+    def _merged_games(self) -> List[Dict[str, Any]]:
+        overrides = self.remote_config.get("games_override") or {}
+        merged: List[Dict[str, Any]] = []
+        for g in self.games_catalog:
+            gid = g["id"]
+            item = dict(g)
+            if gid in overrides and isinstance(overrides[gid], dict):
+                item.update(overrides[gid])
+            merged.append(item)
+        return merged
+
+    def _status_color(self, status: str) -> str:
+        st = (status or "ACTIVE").upper()
+        if st == "ACTIVE":
+            return NEON_EMERALD
+        if st == "MAINTENANCE":
+            return NEON_AMBER
+        return NEON_ROSE
+
+    def _launch_game(self, game: Dict[str, Any]) -> None:
+        st = (game.get("status") or "ACTIVE").upper()
+        if st != "ACTIVE":
+            self.notify(f"{game['title']} is currently {st}.", NEON_AMBER)
+            return
+
+        if game["id"] == "QDotMarket":
+            self.in_game = True
+            self.page.run_task(self._update_presence, f"Playing {game['title']}")
+            bridge = QDotMarketBridge(
+                page=self.page,
+                friend_id=self.session["friend_id"],
+                on_exit=self._exit_game,
+                on_cloud_save=self._cloud_save_callback,
+                on_cloud_load=self._cloud_load_callback,
+            )
+            self.root_container.content = bridge.build()
+            self.page.update()
+        else:
+            self.notify("This experience is queued for an upcoming release.", NEON_CYAN)
+
+    def _exit_game(self) -> None:
+        self.in_game = False
+        self.page.run_task(self._update_presence, "In Hub")
+        self._show_main_shell()
+
+    async def _update_presence(self, status_text: str) -> None:
+        if not self.session:
+            return
         try:
-            p = self._profile_path()
-            with open(p + ".tmp", "w", encoding="utf-8") as f:
-                json.dump(self.profile, f)
-            os.replace(p + ".tmp", p)
+            await self.api.request(
+                "POST",
+                "/presence/update",
+                {"friend_id": self.session["friend_id"], "status": status_text},
+            )
         except Exception:
             pass
 
-    def playtime(self, gid):
-        return float(self.profile["playtime"].get(gid, 0))
+    async def _cloud_save_callback(
+        self, game_id: str, save_data: Dict[str, Any], net_worth: float, xp_delta: int
+    ) -> bool:
+        if not self.session:
+            return False
+        try:
+            checksum = compute_sha256(save_data)
+            await self.api.request(
+                "POST",
+                "/saves/upload",
+                {
+                    "friend_id": self.session["friend_id"],
+                    "game_id": game_id,
+                    "save_data": save_data,
+                    "client_checksum": checksum,
+                    "net_worth": net_worth,
+                    "xp_delta": xp_delta,
+                },
+            )
+            self.session["xp"] = int(self.session.get("xp", 0)) + xp_delta
+            self.session["net_worth"] = net_worth
+            return True
+        except Exception:
+            return False
 
-    def _game(self, gid):
-        for g in self.games:
-            if g.get("id") == gid:
-                return g
+    async def _cloud_load_callback(self, game_id: str) -> Optional[Dict[str, Any]]:
+        if not self.session:
+            return None
+        try:
+            res = await self.api.request(
+                "GET",
+                "/saves/download",
+                params={"friend_id": self.session["friend_id"], "game_id": game_id},
+            )
+            if res.get("found") and res.get("verified", True):
+                return res.get("save_data")
+        except Exception:
+            pass
         return None
 
-    def _featured(self):
-        for g in self.games:
-            if g.get("installed"):
-                return g
-        return self.games[0]
+    def _show_main_shell(self) -> None:
+        is_op = bool(self.session and self.session.get("is_operator"))
 
-    # ------------------------------------------------------ shell
-    def start(self):
-        self.page.title = "QDot Launcher"
-        self.page.bgcolor = BG
-        self.page.padding = 0
-        try:
-            self.page.theme_mode = ft.ThemeMode.DARK
-        except Exception:
-            pass
-        self.show_hub()
-
-    def show_hub(self):
-        self.page.clean()
-        header = ft.Row([
-            _icon_tile("SPORTS_ESPORTS", EM, 40),
-            ft.Column([_t("QDOT LAUNCHER", 17, TXT, True), _t("by QDot Games", 10, DIM)], spacing=0, expand=True),
-            _badge(f"v{LAUNCHER_VERSION}", CY),
-        ], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10)
-        shell = ft.Container(
-            bgcolor=BG, expand=True, padding=12,
-            content=ft.Column([header, self.body, self.nav], spacing=10, expand=True))
-        try:
-            root = ft.SafeArea(content=shell, expand=True)
-        except Exception:
-            root = shell
-        self.page.add(root)
-        self._set_tab(self.tab)
-
-    def _nav_controls(self):
-        defs = [("Hub", "HOME"), ("Library", "VIDEO_LIBRARY"), ("Updates", "NEW_RELEASES"),
-                ("Profile", "PERSON")]
-        out = []
-        for i, (label, icon) in enumerate(defs):
-            on = i == self.tab
-            col = EM if on else DIM
-            out.append(ft.Container(
-                content=ft.Column([ft.Icon(_ic(icon), color=col, size=22), _t(label, 10, col, on)],
-                                  spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
-                expand=True, padding=ft.Padding(left=4, top=9, right=4, bottom=9), ink=True,
-                bgcolor=_a(EM, 0.10) if on else CARD, border_radius=14,
-                border=_border(_a(EM, 0.5) if on else LINE),
-                on_click=lambda e, idx=i: self._set_tab(idx)))
-        return out
-
-    def _set_tab(self, idx):
-        self.tab = idx
-        self.nav.controls = self._nav_controls()
-        builders = [self._hub_tab, self._library_tab, self._updates_tab, self._profile_tab]
-        try:
-            self.body.content = builders[idx]()
-        except Exception as ex:
-            self.body.content = self._err_card("This tab failed to render", ex)
-        _upd(self.nav)
-        _upd(self.body)
-
-    def _err_card(self, title, ex):
-        return _card(ft.Column([
-            ft.Row([ft.Icon(_ic("WARNING_AMBER"), color=AMB), _t(title, 14, AMB, True)]),
-            _t(f"{type(ex).__name__}: {ex}", 11, DIM, selectable=True)], spacing=6), accent=AMB)
-
-    def _scroll(self, controls):
-        return ft.Column(controls, spacing=12, scroll=ft.ScrollMode.AUTO, expand=True)
-
-    # ------------------------------------------------------ launching
-    def launch(self, gid):
-        g = self._game(gid)
-        if not g or not g.get("installed") or not g.get("entry_module"):
-            return
-        self.page.clean()
-        view = None
-        try:
-            mod = importlib.import_module(g["entry_module"])
-            fn = getattr(mod, g.get("entry_function") or "build_game_view")
-            view = fn(self.page, on_exit=self.exit_game)
-        except Exception as ex:
-            view = ft.Container(expand=True, bgcolor=BG, padding=16, content=ft.Column([
-                ft.Row([ft.Icon(_ic("WARNING_AMBER"), color=AMB, size=28),
-                        _t(f"{g['title']} could not start", 16, AMB, True)], spacing=10),
-                _t(f"{type(ex).__name__}: {ex}", 12, TXT, selectable=True),
-                _t(traceback.format_exc()[-700:], 9, DIM, selectable=True),
-                _btn("BACK TO LAUNCHER", "ARROW_BACK", EM, lambda e: self.exit_game()),
-            ], spacing=10, scroll=ft.ScrollMode.AUTO))
-        else:
-            self.session = (gid, time.time())
-            l = self.profile["launches"]
-            l[gid] = int(l.get(gid, 0)) + 1
-            self._save_profile()
-        self.page.add(view)
-
-    def exit_game(self):
-        if self.session:
-            gid, t0 = self.session
-            pt = self.profile["playtime"]
-            pt[gid] = float(pt.get(gid, 0)) + max(0.0, time.time() - t0)
-            self.session = None
-            self._save_profile()
-        self.show_hub()
-
-    # ------------------------------------------------------ HUB
-    def _hub_tab(self):
-        g = self._featured()
-        acc = g.get("accent", EM)
-        installed = bool(g.get("installed"))
-        hero = _card(ft.Column([
-            ft.Row([_badge("FEATURED", acc), _badge(g.get("version", ""), CY)], spacing=8),
-            ft.Row([_icon_tile(g.get("icon", "SPORTS_ESPORTS"), acc, 64),
-                    ft.Column([_t(g["title"], 24, TXT, True), _t(g.get("subtitle", ""), 12, DIM),
-                               _t(g.get("genre", ""), 11, acc, True)], spacing=2, expand=True)],
-                   spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Row([ft.Icon(_ic("TIMER"), color=DIM, size=16),
-                    _t(f"Playtime  {_fmt_time(self.playtime(g.get('id')))}", 12, DIM),
-                    ft.Container(expand=True),
-                    _t(f"Launches  {int(self.profile['launches'].get(g.get('id'), 0))}", 12, DIM)],
-                   spacing=6),
-            _btn("PLAY", "PLAY_ARROW", acc, (lambda e, i=g.get("id"): self.launch(i)), expand=True)
-            if installed else _btn(g.get("status_label", "NOT INSTALLED"), "LOCK", DIM, None, False, True),
-        ], spacing=14), accent=acc, padding=18)
-
-        slots = [x for x in self.games if not x.get("installed")]
-        deck = ft.ResponsiveRow([self._slot_card(x, col=6) for x in slots], spacing=10, run_spacing=10)
-        return self._scroll([
-            hero,
-            ft.Row([ft.Icon(_ic("WIDGETS"), color=CY, size=18), _t("EXPANSION DECK", 12, CY, True)], spacing=8),
-            deck,
-        ])
-
-    def _slot_card(self, g, col=12):
-        acc = g.get("accent", DIM)
-        return ft.Container(
-            col=col, bgcolor=CARD, border_radius=16, padding=14,
-            border=_border(_a(acc, 0.35)),
-            content=ft.Column([
-                _icon_tile(g.get("icon", "ADD_BOX"), acc, 40),
-                _t(g["title"], 14, TXT, True),
-                _t(g.get("subtitle", ""), 10, DIM, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
-                _badge(g.get("status_label", "OPEN SLOT"), acc),
-            ], spacing=6))
-
-    # ------------------------------------------------------ LIBRARY
-    def _library_tab(self):
-        cards = []
-        for g in self.games:
-            acc = g.get("accent", EM)
-            inst = bool(g.get("installed"))
-            right = (_btn("LAUNCH", "PLAY_ARROW", acc, lambda e, i=g.get("id"): self.launch(i))
-                     if inst else _badge(g.get("status_label", "OPEN SLOT"), acc))
-            cards.append(_card(ft.Row([
-                _icon_tile(g.get("icon", "SPORTS_ESPORTS"), acc, 48),
-                ft.Column([_t(g["title"], 14, TXT, True),
-                           _t(f"{g.get('genre', '')}  |  {g.get('version', '')}", 10, DIM),
-                           _t(g.get("subtitle", ""), 10, DIM, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)],
-                          spacing=1, expand=True),
-                right], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                accent=acc if inst else None))
-
-        verify = _card(ft.Column([
-            ft.Row([ft.Icon(_ic("FACT_CHECK"), color=CY, size=20), _t("Verify Game Files", 14, TXT, True)], spacing=8),
-            _t("Scans installed games and checks every required file is present.", 11, DIM),
-            _btn("RUN SCAN", "SEARCH", CY, lambda e: self._run_verify(), solid=False),
-        ] + self._verify_rows(), spacing=10), accent=CY)
-        return self._scroll(cards + [verify])
-
-    def _verify_rows(self):
-        if self.verify_results is None:
-            return []
-        rows = []
-        for ok, label, detail in self.verify_results:
-            col = EM if ok else RED
-            rows.append(ft.Row([
-                ft.Icon(_ic("CHECK_CIRCLE" if ok else "CANCEL"), color=col, size=18),
-                ft.Column([_t(label, 12, TXT, True), _t(detail, 10, DIM)], spacing=0, expand=True)],
-                spacing=8, vertical_alignment=ft.CrossAxisAlignment.START))
-        return rows
-
-    def _run_verify(self):
-        res = []
-        try:
-            for g in self.games:
-                if not g.get("installed"):
-                    continue
-                folder = _find(g.get("folder", "games"))
-                res.append((os.path.isdir(folder), f"{g['title']} folder", g.get("folder", "")))
-                for rel in g.get("required_files", []):
-                    p = _find(rel)
-                    if os.path.isfile(p):
-                        res.append((True, os.path.basename(rel), f"{os.path.getsize(p):,} bytes"))
-                    else:
-                        res.append((False, os.path.basename(rel), f"missing: {rel}"))
-                mod = g.get("entry_module")
-                if mod:
-                    try:
-                        importlib.import_module(mod)
-                        res.append((True, f"Bridge module {mod}", "imports cleanly"))
-                    except Exception as ex:
-                        res.append((False, f"Bridge module {mod}", f"{type(ex).__name__}: {ex}"))
-                    try:
-                        m = sys.modules.get(mod)
-                        rep = m.get_engine_report() if m and hasattr(m, "get_engine_report") else None
-                        if rep:
-                            res.append((True, "Game engine", f"source: {rep.get('source')}, "
-                                        f"{rep.get('companies', 0)} companies, "
-                                        f"rich stub {'on' if rep.get('rich_stubbed') else 'off'}"))
-                            for n in rep.get("notes", [])[:3]:
-                                res.append((False, "Engine note", str(n)[:120]))
-                    except Exception:
-                        pass
-            if not res:
-                res.append((False, "No installed games", "Nothing to verify"))
-            self.profile["verified"] = all(r[0] for r in res)
-            self._save_profile()
-        except Exception as ex:
-            res = [(False, "Scan failed", f"{type(ex).__name__}: {ex}")]
-        self.verify_results = res
-        self._set_tab(1)
-
-    # ------------------------------------------------------ UPDATES
-    def _updates_tab(self):
-        notes = [
-            ("Launcher 1.0.0", "Latest", EM, [
-                "Rebuilt from scratch as a multi-game console platform.",
-                "Plug-and-play games through games_registry.json.",
-                "Crash-proof game launching with safe error screens.",
-                "Verify Game Files scanner added to the Library.",
-            ]),
-            ("QDotMarket v1.2", "Installed", CY, [
-                "Android-safe engine loading with no rich dependency.",
-                "Saves moved to app storage so Android permissions never block them.",
-                "New four-tab game viewport with SEC courtroom.",
-            ]),
+        nav_items = [
+            ("hub", "Hub", ft.Icons.HOME),
+            ("library", "Library", ft.Icons.APPS),
+            ("social", "Social", ft.Icons.GROUPS),
+            ("comms", "Comms", ft.Icons.CHAT_BUBBLE_OUTLINE),
+            ("profile", "Profile", ft.Icons.PERSON),
         ]
-        cards = []
-        for title, tag, col, items in notes:
-            cards.append(_card(ft.Column([
-                ft.Row([_t(title, 14, TXT, True), _badge(tag, col)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
-            ] + [ft.Row([ft.Icon(_ic("CHEVRON_RIGHT"), color=col, size=16), _t(i, 11, DIM, expand=True)],
-                        spacing=4, vertical_alignment=ft.CrossAxisAlignment.START) for i in items],
-                spacing=6), accent=col))
-        road = [("Shadow Syndicate", "In development", CY, "Tactical heist and underground ops."),
-                ("Expansion Slot #3", "Open", DIM, "Your next QDot Games title."),
-                ("Cloud profiles", "Planned", AMB, "Sync playtime and trophies across devices.")]
-        rrows = [ft.Row([ft.Icon(_ic("FLAG"), color=c, size=18),
-                         ft.Column([_t(n, 12, TXT, True), _t(d, 10, DIM)], spacing=0, expand=True),
-                         _badge(s, c)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-                 for n, s, c, d in road]
-        return self._scroll([ft.Row([ft.Icon(_ic("NEW_RELEASES"), color=EM, size=18),
-                                     _t("PATCH NOTES", 12, EM, True)], spacing=8)] + cards + [
-            ft.Row([ft.Icon(_ic("MAP"), color=CY, size=18), _t("ROADMAP", 12, CY, True)], spacing=8),
-            _card(ft.Column(rrows, spacing=12))])
+        if is_op:
+            nav_items.append(("operator", "Operator", ft.Icons.ADMIN_PANEL_SETTINGS))
 
-    # ------------------------------------------------------ PROFILE
-    def _profile_tab(self):
-        total = sum(float(v) for v in self.profile["playtime"].values())
-        launches = sum(int(v) for v in self.profile["launches"].values())
-        card = _card(ft.Row([
-            _icon_tile("MILITARY_TECH", EM, 60),
-            ft.Column([_t("LoyalWQ", 20, TXT, True), _t("Operator  |  QDot Games", 11, DIM),
-                       ft.Row([_badge(f"{_fmt_time(total)} played", CY), _badge(f"{launches} launches", EM)],
-                              spacing=6)], spacing=4, expand=True)],
-            spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER), accent=EM, padding=18)
+        nav_buttons: List[ft.Control] = []
+        for key, label, icon in nav_items:
+            selected = self.current_tab == key
+            nav_buttons.append(
+                ft.TextButton(
+                    content=ft.Row(
+                        spacing=6,
+                        controls=[
+                            ft.Icon(icon, size=18, color=NEON_EMERALD if selected else TEXT_MUTED),
+                            ft.Text(
+                                label,
+                                size=13,
+                                weight=ft.FontWeight.BOLD if selected else ft.FontWeight.W_500,
+                                color=NEON_EMERALD if selected else TEXT_MUTED,
+                            ),
+                        ],
+                    ),
+                    style=ft.ButtonStyle(
+                        bgcolor=BG_ELEVATED if selected else "transparent",
+                        shape=ft.RoundedRectangleBorder(radius=8),
+                    ),
+                    on_click=lambda e, k=key: self._switch_tab(k),
+                )
+            )
 
-        trophies = [
-            ("First Boot", "Open QDot Launcher", "POWER_SETTINGS_NEW", True),
-            ("Operator Online", "Launch any game", "PLAY_CIRCLE", launches >= 1),
-            ("Hour One", "Play for one hour", "HOURGLASS_BOTTOM", total >= 3600),
-            ("Marathon", "Play for ten hours", "LOCAL_FIRE_DEPARTMENT", total >= 36000),
-            ("File Inspector", "Pass a full file scan", "VERIFIED", bool(self.profile.get("verified"))),
-            ("Multi-Game Ready", "Register three or more slots", "WIDGETS", len(self.games) >= 3),
-        ]
-        trows = []
-        for name, desc, icon, got in trophies:
-            col = EM if got else DIM
-            trows.append(ft.Row([
-                _icon_tile(icon, col, 38),
-                ft.Column([_t(name, 12, TXT if got else DIM, True), _t(desc, 10, DIM)], spacing=0, expand=True),
-                ft.Icon(_ic("CHECK_CIRCLE" if got else "LOCK"), color=col, size=18)],
-                spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        top_bar = ft.Container(
+            bgcolor=BG_SURFACE,
+            border=ft.border.only(bottom=ft.BorderSide(1, BORDER_SUBTLE)),
+            padding=ft.padding.symmetric(horizontal=16, vertical=10),
+            content=ft.Row(
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                wrap=True,
+                controls=[
+                    ft.Row(
+                        spacing=8,
+                        controls=[
+                            ft.Icon(ft.Icons.BOLT, color=NEON_EMERALD, size=22),
+                            ft.Text("QDOT", size=18, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                        ],
+                    ),
+                    ft.Row(spacing=4, wrap=True, controls=nav_buttons),
+                    ft.Row(
+                        spacing=10,
+                        controls=[
+                            ft.Container(
+                                bgcolor=BG_CARD,
+                                border=ft.border.all(1, BORDER_SUBTLE),
+                                border_radius=8,
+                                padding=ft.padding.symmetric(horizontal=10, vertical=5),
+                                content=ft.Text(
+                                    self.session.get("friend_id", "QD-0000"),
+                                    size=12,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=NEON_CYAN,
+                                ),
+                            ),
+                            ft.IconButton(
+                                icon=ft.Icons.LOGOUT,
+                                icon_color=TEXT_MUTED,
+                                tooltip="Sign Out",
+                                on_click=lambda e: self._logout(),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        )
 
-        return self._scroll([
-            card,
-            ft.Row([ft.Icon(_ic("EMOJI_EVENTS"), color=AMB, size=18), _t("PLATFORM TROPHIES", 12, AMB, True)],
-                   spacing=8),
-            _card(ft.Column(trows, spacing=10)),
-            ft.Row([ft.Icon(_ic("MEMORY"), color=CY, size=18), _t("SYSTEM STATUS", 12, CY, True)], spacing=8),
-            self._system_card(),
-        ])
+        body = self._build_tab_content()
 
-    def _system_card(self):
-        try:
-            import flet_version  # noqa: F401
-        except Exception:
-            pass
-        try:
-            fv = getattr(ft, "__version__", None) or getattr(ft, "version", None)
-            fv = str(getattr(fv, "version", fv) or "unknown")
-        except Exception:
-            fv = "unknown"
-        mach = platform.machine() or "unknown"
-        arm = any(k in mach.lower() for k in ("arm", "aarch"))
-        try:
-            plat = str(self.page.platform).split(".")[-1].upper()
-        except Exception:
-            plat = sys.platform.upper()
-        rows = [
-            ("Device platform", plat, CY),
-            ("CPU architecture", f"{mach}" + ("  (ARM64)" if arm and "64" in mach else ""), EM if arm else DIM),
-            ("Python runtime", platform.python_version(), TXT),
-            ("Flet", fv, TXT),
-            ("Game storage", "App storage" if os.environ.get("FLET_APP_STORAGE_DATA") else "Temp (dev mode)",
-             EM if os.environ.get("FLET_APP_STORAGE_DATA") else AMB),
-            ("Registered slots", str(len(self.games)), TXT),
-        ]
-        return _card(ft.Column([ft.Row([_t(k, 12, DIM), _t(v, 12, c, True)],
-                                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN) for k, v, c in rows],
-                               spacing=8), accent=CY)
-
-
-def main(page: ft.Page):
-    try:
-        QDotLauncher(page).start()
-    except Exception as ex:
-        page.clean()
-        page.bgcolor = BG
-        page.add(ft.Container(padding=20, content=ft.Column([
-            ft.Row([ft.Icon(_ic("WARNING_AMBER"), color=AMB, size=28),
-                    _t("QDot Launcher recovered from an error", 16, AMB, True)], spacing=10),
-            _t(f"{type(ex).__name__}: {ex}", 12, TXT, selectable=True),
-            _t(traceback.format_exc()[-800:], 9, DIM, selectable=True)], spacing=10)))
-
-
-if __name__ == "__main__":
-    ft.run(main)
-
-
-# --- QDOT_LAUNCHER_CINEMATIC_V2 ---
-import asyncio as _qdot_asyncio
-import inspect as _qdot_inspect
-import math as _qdot_math
-import flet as _qdot_ft
-
-
-def _qdot_build_launcher_cinematic_overlay(on_skip):
-    shockwave_ring = _qdot_ft.Container(
-        width=26,
-        height=26,
-        bgcolor="transparent",
-        border=_qdot_ft.Border.all(2, "#00E5FF"),
-        border_radius=_qdot_ft.BorderRadius.all(200),
-        scale=0.3,
-        opacity=0.0,
-        animate_scale=_qdot_ft.Animation(750, _qdot_ft.AnimationCurve.EASE_OUT),
-        animate_opacity=_qdot_ft.Animation(750, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    cyan_core = _qdot_ft.Container(
-        width=18,
-        height=18,
-        bgcolor="#00E5FF",
-        border_radius=_qdot_ft.BorderRadius.all(200),
-        scale=0.1,
-        opacity=0.0,
-        shadow=_qdot_ft.BoxShadow(
-            spread_radius=4,
-            blur_radius=26,
-            color="#00E5FF",
-        ),
-        animate_scale=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
-        animate_opacity=_qdot_ft.Animation(320, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    emerald_ring = _qdot_ft.Container(
-        width=92,
-        height=92,
-        bgcolor="transparent",
-        border=_qdot_ft.Border.all(4, "#00FF88"),
-        border_radius=_qdot_ft.BorderRadius.all(200),
-        scale=1.65,
-        opacity=0.0,
-        shadow=_qdot_ft.BoxShadow(
-            spread_radius=2,
-            blur_radius=22,
-            color="#00FF88",
-        ),
-        animate_scale=_qdot_ft.Animation(480, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
-        animate_opacity=_qdot_ft.Animation(340, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    q_slash = _qdot_ft.Container(
-        width=40,
-        height=5,
-        bgcolor="#00FF88",
-        border_radius=_qdot_ft.BorderRadius.all(3),
-        rotate=_qdot_ft.Rotate(angle=_qdot_math.radians(45)),
-        offset=_qdot_ft.Offset(0.58, 0.58),
-        scale=0.1,
-        opacity=0.0,
-        shadow=_qdot_ft.BoxShadow(
-            spread_radius=1,
-            blur_radius=14,
-            color="#00FF88",
-        ),
-        animate_scale=_qdot_ft.Animation(380, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
-        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    emblem_stack = _qdot_ft.Stack(
-        width=150,
-        height=150,
-        controls=[
-            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=shockwave_ring),
-            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=emerald_ring),
-            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=cyan_core),
-            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=q_slash),
-        ],
-    )
-
-    brand_title = _qdot_ft.Text(
-        "QDOT GAMES",
-        size=28,
-        weight=_qdot_ft.FontWeight.BOLD,
-        color="#F1F5F9",
-        style=_qdot_ft.TextStyle(letter_spacing=10),
-        opacity=0.0,
-        scale=0.92,
-        animate_opacity=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
-        animate_scale=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    brand_sub = _qdot_ft.Text(
-        "INTERACTIVE ENTERTAINMENT",
-        size=11,
-        weight=_qdot_ft.FontWeight.W_600,
-        color="#00E5FF",
-        style=_qdot_ft.TextStyle(letter_spacing=4),
-        opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    telemetry_status = _qdot_ft.Text(
-        "BOOTING QDOT CONSOLE OS...",
-        size=11,
-        weight=_qdot_ft.FontWeight.W_600,
-        color="#94A3B8",
-        style=_qdot_ft.TextStyle(letter_spacing=2),
-        opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(200, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    bar_fill = _qdot_ft.Container(
-        width=0,
-        height=4,
-        bgcolor="#00FF88",
-        border_radius=_qdot_ft.BorderRadius.all(2),
-        shadow=_qdot_ft.BoxShadow(
-            spread_radius=0,
-            blur_radius=12,
-            color="#00FF88",
-        ),
-        animate=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
-    )
-
-    bar_track = _qdot_ft.Container(
-        expand=True,
-        height=4,
-        bgcolor="#111827",
-        border_radius=_qdot_ft.BorderRadius.all(2),
-        alignment=_qdot_ft.Alignment(-1, 0),
-        opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(240, _qdot_ft.AnimationCurve.EASE_OUT),
-        content=bar_fill,
-    )
-
-    skip_hint = _qdot_ft.Text(
-        "TAP TO SKIP",
-        size=10,
-        color="#475569",
-        style=_qdot_ft.TextStyle(letter_spacing=2),
-    )
-
-    overlay = _qdot_ft.Container(
-        expand=True,
-        left=0,
-        top=0,
-        right=0,
-        bottom=0,
-        bgcolor="#04060A",
-        padding=_qdot_ft.Padding.symmetric(horizontal=32, vertical=28),
-        opacity=1.0,
-        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
-        on_click=on_skip,
-        content=_qdot_ft.Column(
+        self.root_container.content = ft.Column(
             expand=True,
-            alignment=_qdot_ft.MainAxisAlignment.SPACE_BETWEEN,
-            horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
+            spacing=0,
             controls=[
-                _qdot_ft.Container(height=16),
-                _qdot_ft.Column(
-                    alignment=_qdot_ft.MainAxisAlignment.CENTER,
-                    horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
-                    spacing=20,
+                top_bar,
+                ft.Container(expand=True, padding=16, content=body),
+            ],
+        )
+        self.page.update()
+
+    def _switch_tab(self, tab_key: str) -> None:
+        self.current_tab = tab_key
+        self._show_main_shell()
+
+    def _logout(self) -> None:
+        self.session = None
+        self.api.operator_key = None
+        self._show_auth_screen()
+
+    def _build_tab_content(self) -> ft.Control:
+        if self.current_tab == "hub":
+            return self._build_hub_tab()
+        if self.current_tab == "library":
+            return self._build_library_tab()
+        if self.current_tab == "social":
+            return self._build_social_tab()
+        if self.current_tab == "comms":
+            return self._build_comms_tab()
+        if self.current_tab == "profile":
+            return self._build_profile_tab()
+        if self.current_tab == "operator" and self.session and self.session.get("is_operator"):
+            return self._build_operator_tab()
+        return self._build_hub_tab()
+
+    # --------------------------------------------------------------------------
+    # TAB 1: HUB
+    # --------------------------------------------------------------------------
+    def _build_hub_tab(self) -> ft.Control:
+        controls: List[ft.Control] = []
+
+        if self.remote_config.get("broadcast_active") and self.remote_config.get("broadcast_message"):
+            lvl = (self.remote_config.get("broadcast_level") or "info").lower()
+            b_color = NEON_AMBER if lvl == "warn" else (NEON_ROSE if lvl == "alert" else NEON_CYAN)
+            controls.append(
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, b_color),
+                    border_radius=12,
+                    padding=14,
+                    content=ft.Row(
+                        spacing=10,
+                        controls=[
+                            ft.Icon(ft.Icons.CAMPAIGN, color=b_color, size=22),
+                            ft.Text(
+                                self.remote_config["broadcast_message"],
+                                size=13,
+                                weight=ft.FontWeight.W_600,
+                                color=TEXT_PRIMARY,
+                                expand=True,
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        controls.append(
+            ft.Text("FEATURED EXPERIENCES", size=14, weight=ft.FontWeight.BOLD, color=NEON_CYAN)
+        )
+
+        featured_cards: List[ft.Control] = []
+        for g in self._merged_games():
+            if not g.get("featured", True):
+                continue
+            st = (g.get("status") or "ACTIVE").upper()
+            st_col = self._status_color(st)
+            featured_cards.append(
+                ft.Container(
+                    width=340,
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=14,
+                    padding=18,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                controls=[
+                                    ft.Text(g["title"], size=18, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                                    ft.Container(
+                                        bgcolor=BG_ELEVATED,
+                                        border=ft.border.all(1, st_col),
+                                        border_radius=6,
+                                        padding=ft.padding.symmetric(horizontal=8, vertical=3),
+                                        content=ft.Text(st, size=10, weight=ft.FontWeight.BOLD, color=st_col),
+                                    ),
+                                ],
+                            ),
+                            ft.Text(g.get("genre", "Studio Title"), size=12, color=TEXT_MUTED),
+                            ft.Text(g.get("patch_notes", ""), size=12, color=TEXT_PRIMARY),
+                            ft.ElevatedButton(
+                                "LAUNCH" if st == "ACTIVE" else st,
+                                icon=ft.Icons.PLAY_ARROW if st == "ACTIVE" else ft.Icons.LOCK_OUTLINE,
+                                bgcolor=NEON_EMERALD if st == "ACTIVE" else BG_ELEVATED,
+                                color=BG_OBSIDIAN if st == "ACTIVE" else TEXT_MUTED,
+                                on_click=lambda e, game=g: self._launch_game(game),
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        controls.append(ft.Row(wrap=True, spacing=14, run_spacing=14, controls=featured_cards))
+
+        controls.append(
+            ft.Container(
+                bgcolor=BG_SURFACE,
+                border=ft.border.all(1, BORDER_SUBTLE),
+                border_radius=14,
+                padding=18,
+                content=ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                     controls=[
-                        emblem_stack,
-                        _qdot_ft.Column(
-                            horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
-                            spacing=8,
-                            controls=[brand_title, brand_sub],
+                        ft.Column(
+                            spacing=4,
+                            controls=[
+                                ft.Text("QDOT EXPANSION DECK", size=15, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+                                ft.Text(
+                                    "Upcoming modules from QDot Studuo will appear here automatically.",
+                                    size=12,
+                                    color=TEXT_MUTED,
+                                ),
+                            ],
+                        ),
+                        ft.Icon(ft.Icons.ROCKET_LAUNCH, color=NEON_EMERALD, size=28),
+                    ],
+                ),
+            )
+        )
+
+        return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=controls)
+
+    # --------------------------------------------------------------------------
+    # TAB 2: LIBRARY
+    # --------------------------------------------------------------------------
+    def _build_library_tab(self) -> ft.Control:
+        cards: List[ft.Control] = []
+        for g in self._merged_games():
+            st = (g.get("status") or "ACTIVE").upper()
+            st_col = self._status_color(st)
+            cards.append(
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=16,
+                    content=ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Row(
+                                spacing=12,
+                                controls=[
+                                    ft.Icon(ft.Icons.SPORTS_ESPORTS, color=st_col, size=28),
+                                    ft.Column(
+                                        spacing=3,
+                                        controls=[
+                                            ft.Text(g["title"], size=16, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                                            ft.Text(g.get("genre", ""), size=12, color=TEXT_MUTED),
+                                            ft.Text("Integrity Verified", size=11, color=NEON_CYAN),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                            ft.Row(
+                                spacing=10,
+                                controls=[
+                                    ft.Text(st, size=12, weight=ft.FontWeight.BOLD, color=st_col),
+                                    ft.ElevatedButton(
+                                        "PLAY" if st == "ACTIVE" else "UNAVAILABLE",
+                                        bgcolor=NEON_EMERALD if st == "ACTIVE" else BG_ELEVATED,
+                                        color=BG_OBSIDIAN if st == "ACTIVE" else TEXT_MUTED,
+                                        on_click=lambda e, game=g: self._launch_game(game),
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        return ft.Column(
+            scroll=ft.ScrollMode.AUTO,
+            spacing=14,
+            controls=[
+                ft.Text("STUDIO LIBRARY", size=15, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                *cards,
+            ],
+        )
+
+    # --------------------------------------------------------------------------
+    # TAB 3: SOCIAL & LEADERBOARD
+    # --------------------------------------------------------------------------
+    def _build_social_tab(self) -> ft.Control:
+        add_tf = ft.TextField(
+            label="Add Friend by ID (QD-XXXX)",
+            width=260,
+            bgcolor=BG_SURFACE,
+            color=TEXT_PRIMARY,
+        )
+        friends_col = ft.Column(spacing=8)
+        requests_col = ft.Column(spacing=8)
+        leaderboard_col = ft.Column(spacing=8)
+        lb_scope = {"value": "global"}
+
+        async def load_social() -> None:
+            if not self.session:
+                return
+            fid = self.session["friend_id"]
+            try:
+                f_res = await self.api.request("GET", "/friends/list", params={"friend_id": fid})
+                friends_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=10,
+                        padding=12,
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Column(
+                                    spacing=2,
+                                    controls=[
+                                        ft.Text(f"{fr['username']} ({fr['friend_id']})", weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                                        ft.Text(f"{fr['rank']} | {fr['xp']} XP", size=12, color=TEXT_MUTED),
+                                    ],
+                                ),
+                                ft.Row(
+                                    spacing=8,
+                                    controls=[
+                                        ft.Text(fr.get("status", "Offline"), size=12, color=NEON_EMERALD),
+                                        ft.IconButton(
+                                            icon=ft.Icons.CHAT,
+                                            icon_color=NEON_CYAN,
+                                            tooltip="Direct Message",
+                                            on_click=lambda e, target=fr: self._open_dm_with(target),
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        ),
+                    )
+                    for fr in f_res.get("friends", [])
+                ] or [ft.Text("No friends added yet.", size=12, color=TEXT_MUTED)]
+
+                requests_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, NEON_CYAN),
+                        border_radius=10,
+                        padding=10,
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Text(f"{req['username']} ({req['friend_id']})", color=TEXT_PRIMARY),
+                                ft.Row(
+                                    spacing=6,
+                                    controls=[
+                                        ft.ElevatedButton(
+                                            "ACCEPT",
+                                            bgcolor=NEON_EMERALD,
+                                            color=BG_OBSIDIAN,
+                                            on_click=lambda e, rid=req["friendship_id"]: self.page.run_task(
+                                                respond_req, rid, "accept"
+                                            ),
+                                        ),
+                                        ft.OutlinedButton(
+                                            "DECLINE",
+                                            on_click=lambda e, rid=req["friendship_id"]: self.page.run_task(
+                                                respond_req, rid, "decline"
+                                            ),
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        ),
+                    )
+                    for req in f_res.get("incoming", [])
+                ]
+            except Exception:
+                pass
+
+            try:
+                lb_res = await self.api.request(
+                    "GET",
+                    "/leaderboard",
+                    params={"scope": lb_scope["value"], "friend_id": fid},
+                )
+                leaderboard_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=10,
+                        padding=10,
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Text(
+                                    f"#{idx + 1}  {entry['username']} ({entry['friend_id']})",
+                                    weight=ft.FontWeight.BOLD,
+                                    color=NEON_EMERALD if idx == 0 else TEXT_PRIMARY,
+                                ),
+                                ft.Text(
+                                    f"{entry.get('xp', 0)} XP | ${float(entry.get('net_worth', 0)):,.0f}",
+                                    size=12,
+                                    color=NEON_CYAN,
+                                ),
+                            ],
+                        ),
+                    )
+                    for idx, entry in enumerate(lb_res.get("entries", []))
+                ]
+            except Exception:
+                pass
+            self.page.update()
+
+        async def send_req(e: Any) -> None:
+            tgt = (add_tf.value or "").strip().upper()
+            if not tgt:
+                return
+            try:
+                await self.api.request(
+                    "POST",
+                    "/friends/request",
+                    {"requester_friend_id": self.session["friend_id"], "target_friend_id": tgt},
+                )
+                add_tf.value = ""
+                self.notify(f"Friend request sent to {tgt}.", NEON_EMERALD)
+                await load_social()
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        async def respond_req(friendship_id: Any, action: str) -> None:
+            try:
+                await self.api.request(
+                    "POST",
+                    "/friends/respond",
+                    {
+                        "friendship_id": friendship_id,
+                        "friend_id": self.session["friend_id"],
+                        "action": action,
+                    },
+                )
+                await load_social()
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        def set_scope(sc: str) -> None:
+            lb_scope["value"] = sc
+            self.page.run_task(load_social)
+
+        self.page.run_task(load_social)
+
+        return ft.Column(
+            scroll=ft.ScrollMode.AUTO,
+            spacing=14,
+            controls=[
+                ft.Row(
+                    spacing=10,
+                    controls=[
+                        add_tf,
+                        ft.ElevatedButton(
+                            "ADD FRIEND",
+                            icon=ft.Icons.PERSON_ADD,
+                            bgcolor=NEON_EMERALD,
+                            color=BG_OBSIDIAN,
+                            on_click=lambda e: self.page.run_task(send_req, e),
                         ),
                     ],
                 ),
-                _qdot_ft.Column(
-                    horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
-                    spacing=10,
+                ft.Text("INCOMING REQUESTS", size=13, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                requests_col,
+                ft.Text("FRIENDS ROSTER", size=13, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                friends_col,
+                ft.Divider(color=BORDER_SUBTLE),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                     controls=[
-                        telemetry_status,
-                        _qdot_ft.Row(controls=[bar_track]),
-                        skip_hint,
+                        ft.Text("LEADERBOARD", size=14, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+                        ft.Row(
+                            spacing=8,
+                            controls=[
+                                ft.OutlinedButton("GLOBAL", on_click=lambda e: set_scope("global")),
+                                ft.OutlinedButton("FRIENDS", on_click=lambda e: set_scope("friends")),
+                            ],
+                        ),
                     ],
                 ),
+                leaderboard_col,
             ],
-        ),
-    )
-
-    return {
-        "overlay": overlay,
-        "shockwave_ring": shockwave_ring,
-        "cyan_core": cyan_core,
-        "emerald_ring": emerald_ring,
-        "q_slash": q_slash,
-        "brand_title": brand_title,
-        "brand_sub": brand_sub,
-        "telemetry_status": telemetry_status,
-        "bar_track": bar_track,
-        "bar_fill": bar_fill,
-    }
-
-
-def _qdot_mount_controls_into_container(page: _qdot_ft.Page, target_container: _qdot_ft.Container, stack: _qdot_ft.Stack):
-    captured = [c for c in list(page.controls) if c is not stack]
-    if captured:
-        if len(captured) == 1:
-            target_container.content = captured[0]
-        else:
-            target_container.content = _qdot_ft.Column(expand=True, controls=captured)
-        page.controls.clear()
-        page.controls.append(stack)
-
-
-def _qdot_wrap_launcher_entry(orig_entry):
-    def _wrapped_entry(page: _qdot_ft.Page, *args, **kwargs):
-        state = {"skipped": False}
-        main_content_container = _qdot_ft.Container(expand=True)
-        stack_ref = {"stack": None}
-        ui = {}
-
-        def _finish_overlay():
-            overlay = ui.get("overlay")
-            if overlay is not None:
-                overlay.visible = False
-                stack = stack_ref.get("stack")
-                if stack is not None and overlay in stack.controls:
-                    stack.controls.remove(overlay)
-                if overlay in page.overlay:
-                    page.overlay.remove(overlay)
-            try:
-                page.update()
-            except Exception:
-                pass
-
-        def _on_skip(_e):
-            state["skipped"] = True
-            _finish_overlay()
-
-        ui.update(_qdot_build_launcher_cinematic_overlay(_on_skip))
-        fullscreen_intro_overlay = ui["overlay"]
-        stack = _qdot_ft.Stack(
-            expand=True,
-            controls=[main_content_container, fullscreen_intro_overlay],
         )
-        stack_ref["stack"] = stack
 
-        page.bgcolor = "#04060A"
-        page.controls.clear()
-        page.controls.append(stack)
-        page.update()
+    def _open_dm_with(self, friend: Dict[str, Any]) -> None:
+        pair = sorted([self.session["friend_id"], friend["friend_id"]])
+        self.active_chat_channel = f"dm_{pair[0]}_{pair[1]}"
+        self.active_chat_title = f"DM: {friend['username']} ({friend['friend_id']})"
+        self.current_tab = "comms"
+        self._show_main_shell()
 
-        async def _run_boot_sequence():
+    # --------------------------------------------------------------------------
+    # TAB 4: COMMS (PURE TEXT ONLY)
+    # --------------------------------------------------------------------------
+    def _build_comms_tab(self) -> ft.Control:
+        channel_title = ft.Text(self.active_chat_title, size=15, weight=ft.FontWeight.BOLD, color=NEON_CYAN)
+        messages_col = ft.Column(spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
+        dm_buttons_col = ft.Column(spacing=6)
+        msg_input = ft.TextField(
+            hint_text="Type a text message...",
+            expand=True,
+            bgcolor=BG_SURFACE,
+            color=TEXT_PRIMARY,
+            on_submit=lambda e: self.page.run_task(send_chat, e),
+        )
+
+        async def load_comms() -> None:
             try:
-                res = orig_entry(page, *args, **kwargs)
-                if _qdot_inspect.isawaitable(res):
-                    await res
-                _qdot_mount_controls_into_container(page, main_content_container, stack)
-                page.update()
-
-                if state["skipped"]:
-                    return
-
-                # Stage 1 (0.0s - 1.0s): Pinpoint cyan core spark + expanding shockwave ring
-                ui["cyan_core"].opacity = 1.0
-                ui["cyan_core"].scale = 1.15
-                ui["shockwave_ring"].opacity = 0.85
-                ui["shockwave_ring"].scale = 4.6
-                page.update()
-                await _qdot_asyncio.sleep(0.55)
-                if state["skipped"]:
-                    return
-
-                ui["shockwave_ring"].opacity = 0.0
-                ui["cyan_core"].scale = 0.95
-                page.update()
-                await _qdot_asyncio.sleep(0.45)
-                if state["skipped"]:
-                    return
-
-                # Stage 2 (1.0s - 2.4s): Emerald reactor ring + slash lock + QDOT GAMES reveal
-                ui["cyan_core"].scale = 1.05
-                ui["emerald_ring"].opacity = 1.0
-                ui["emerald_ring"].scale = 1.0
-                page.update()
-                await _qdot_asyncio.sleep(0.35)
-                if state["skipped"]:
-                    return
-
-                ui["q_slash"].opacity = 1.0
-                ui["q_slash"].scale = 1.0
-                page.update()
-                await _qdot_asyncio.sleep(0.35)
-                if state["skipped"]:
-                    return
-
-                ui["brand_title"].opacity = 1.0
-                ui["brand_title"].scale = 1.0
-                ui["brand_sub"].opacity = 1.0
-                page.update()
-                await _qdot_asyncio.sleep(0.70)
-                if state["skipped"]:
-                    return
-
-                # Stage 3 (2.4s - 3.8s): Neon telemetry progress bar + status cycle
-                bar_w = max(260, int((getattr(page, "width", None) or 360) - 64))
-                ui["telemetry_status"].opacity = 1.0
-                ui["bar_track"].opacity = 1.0
-                ui["bar_fill"].width = int(bar_w * 0.34)
-                page.update()
-                await _qdot_asyncio.sleep(0.45)
-                if state["skipped"]:
-                    return
-
-                ui["telemetry_status"].value = "VERIFYING CARTRIDGE REGISTRY..."
-                ui["bar_fill"].width = int(bar_w * 0.76)
-                page.update()
-                await _qdot_asyncio.sleep(0.50)
-                if state["skipped"]:
-                    return
-
-                ui["telemetry_status"].value = "SYSTEM READY"
-                ui["telemetry_status"].color = "#00FF88"
-                ui["bar_fill"].width = bar_w
-                page.update()
-                await _qdot_asyncio.sleep(0.25)
-                if state["skipped"]:
-                    return
-
-                fullscreen_intro_overlay.opacity = 0.0
-                page.update()
-                await _qdot_asyncio.sleep(0.20)
+                f_res = await self.api.request(
+                    "GET", "/friends/list", params={"friend_id": self.session["friend_id"]}
+                )
+                btns: List[ft.Control] = [
+                    ft.ElevatedButton(
+                        "Global Lounge",
+                        icon=ft.Icons.PUBLIC,
+                        bgcolor=BG_ELEVATED,
+                        color=NEON_EMERALD if self.active_chat_channel == "global" else TEXT_PRIMARY,
+                        on_click=lambda e: switch_channel("global", "Global Lounge"),
+                    )
+                ]
+                for fr in f_res.get("friends", []):
+                    pair = sorted([self.session["friend_id"], fr["friend_id"]])
+                    ch = f"dm_{pair[0]}_{pair[1]}"
+                    btns.append(
+                        ft.OutlinedButton(
+                            f"{fr['username']} ({fr['friend_id']})",
+                            on_click=lambda e, c=ch, t=f"DM: {fr['username']}": switch_channel(c, t),
+                        )
+                    )
+                dm_buttons_col.controls = btns
             except Exception:
                 pass
-            finally:
-                _finish_overlay()
 
-        page.run_task(_run_boot_sequence)
+            try:
+                hist = await self.api.request(
+                    "GET", "/chat/history", params={"channel": self.active_chat_channel, "limit": 50}
+                )
+                messages_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=8,
+                        padding=10,
+                        content=ft.Column(
+                            spacing=2,
+                            controls=[
+                                ft.Text(
+                                    f"{m['sender_username']} ({m['sender_friend_id']})",
+                                    size=11,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=NEON_CYAN,
+                                ),
+                                ft.Text(m["message"], size=13, color=TEXT_PRIMARY),
+                            ],
+                        ),
+                    )
+                    for m in hist.get("messages", [])
+                ]
+            except Exception:
+                pass
+            self.page.update()
 
-    return _wrapped_entry
+        def switch_channel(ch: str, title: str) -> None:
+            self.active_chat_channel = ch
+            self.active_chat_title = title
+            channel_title.value = title
+            self.page.run_task(load_comms)
 
-main = _qdot_wrap_launcher_entry(main)
+        async def send_chat(e: Any) -> None:
+            raw = (msg_input.value or "").strip()
+            if not raw:
+                return
+            try:
+                await self.api.request(
+                    "POST",
+                    "/chat/send",
+                    {
+                        "sender_friend_id": self.session["friend_id"],
+                        "sender_username": self.session["username"],
+                        "channel": self.active_chat_channel,
+                        "message": raw,
+                    },
+                )
+                msg_input.value = ""
+                await load_comms()
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        self.page.run_task(load_comms)
+
+        return ft.Row(
+            expand=True,
+            spacing=14,
+            controls=[
+                ft.Container(
+                    width=220,
+                    bgcolor=BG_SURFACE,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=12,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Text("CHANNELS", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
+                            dm_buttons_col,
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    expand=True,
+                    bgcolor=BG_SURFACE,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=14,
+                    content=ft.Column(
+                        expand=True,
+                        spacing=10,
+                        controls=[
+                            ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                controls=[
+                                    channel_title,
+                                    ft.IconButton(
+                                        icon=ft.Icons.REFRESH,
+                                        icon_color=NEON_CYAN,
+                                        on_click=lambda e: self.page.run_task(load_comms),
+                                    ),
+                                ],
+                            ),
+                            ft.Divider(color=BORDER_SUBTLE),
+                            messages_col,
+                            ft.Row(
+                                spacing=8,
+                                controls=[
+                                    msg_input,
+                                    ft.ElevatedButton(
+                                        "SEND",
+                                        icon=ft.Icons.SEND,
+                                        bgcolor=NEON_EMERALD,
+                                        color=BG_OBSIDIAN,
+                                        on_click=lambda e: self.page.run_task(send_chat, e),
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+            ],
+        )
+
+    # --------------------------------------------------------------------------
+    # TAB 5: PROFILE & STUDIO UPDATES
+    # --------------------------------------------------------------------------
+    def _build_profile_tab(self) -> ft.Control:
+        secret = self.session.get("secret_code", "XXXX-XXXX-XXXX-XXXX")
+        masked = "****-****-****-" + secret[-4:] if len(secret) >= 4 else "****"
+        secret_text = ft.Text(
+            secret if self.secret_revealed else masked,
+            size=16,
+            weight=ft.FontWeight.BOLD,
+            color=NEON_EMERALD,
+        )
+
+        def toggle_secret(e: Any) -> None:
+            self.secret_revealed = not self.secret_revealed
+            secret_text.value = secret if self.secret_revealed else masked
+            self.page.update()
+
+        patch_items: List[ft.Control] = []
+        for g in self._merged_games():
+            if g.get("patch_notes"):
+                patch_items.append(
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=10,
+                        padding=12,
+                        content=ft.Column(
+                            spacing=4,
+                            controls=[
+                                ft.Text(g["title"], weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                                ft.Text(g["patch_notes"], size=12, color=TEXT_PRIMARY),
+                            ],
+                        ),
+                    )
+                )
+
+        return ft.Column(
+            scroll=ft.ScrollMode.AUTO,
+            spacing=14,
+            controls=[
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=14,
+                    padding=18,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Text(self.session.get("username", ""), size=22, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
+                            ft.Text(f"Public Friend ID: {self.session.get('friend_id', '')}", color=NEON_CYAN),
+                            ft.Text(
+                                f"Studio Rank: {self.session.get('rank', 'Initiate')} | {self.session.get('xp', 0)} XP",
+                                color=TEXT_MUTED,
+                            ),
+                            ft.Divider(color=BORDER_SUBTLE),
+                            ft.Text("PRIVATE 16-CHAR SECRET RECOVERY CODE", size=11, color=TEXT_MUTED),
+                            ft.Row(
+                                spacing=10,
+                                controls=[
+                                    secret_text,
+                                    ft.OutlinedButton(
+                                        "REVEAL / HIDE",
+                                        icon=ft.Icons.VISIBILITY,
+                                        on_click=toggle_secret,
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Text("STUDIO UPDATES", size=14, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+                *patch_items,
+            ],
+        )
+
+    # --------------------------------------------------------------------------
+    # TAB 6: STEALTH OPERATOR CONTROL DECK (HIDDEN UNLESS is_operator == True)
+    # --------------------------------------------------------------------------
+    def _build_operator_tab(self) -> ft.Control:
+        b_active = ft.Switch(
+            label="Broadcast Active",
+            value=bool(self.remote_config.get("broadcast_active", False)),
+        )
+        b_msg = ft.TextField(
+            label="Broadcast Banner Message",
+            value=self.remote_config.get("broadcast_message", ""),
+            bgcolor=BG_SURFACE,
+            color=TEXT_PRIMARY,
+        )
+        min_ver_tf = ft.TextField(
+            label="Min Launcher Version",
+            value=self.remote_config.get("min_launcher_version", LAUNCHER_VERSION),
+            width=180,
+            bgcolor=BG_SURFACE,
+            color=TEXT_PRIMARY,
+        )
+        market_status_dd = ft.Dropdown(
+            label="QDotMarket Status",
+            width=200,
+            value=(
+                (self.remote_config.get("games_override") or {})
+                .get("QDotMarket", {})
+                .get("status", "ACTIVE")
+            ),
+            options=[
+                ft.dropdown.Option("ACTIVE"),
+                ft.dropdown.Option("MAINTENANCE"),
+                ft.dropdown.Option("LOCKED"),
+            ],
+        )
+        market_notes_tf = ft.TextField(
+            label="QDotMarket Patch Notes",
+            value=(
+                (self.remote_config.get("games_override") or {})
+                .get("QDotMarket", {})
+                .get("patch_notes", "")
+            ),
+            bgcolor=BG_SURFACE,
+            color=TEXT_PRIMARY,
+        )
+
+        tickets_col = ft.Column(spacing=8)
+        players_col = ft.Column(spacing=8)
+
+        async def load_operator_data() -> None:
+            try:
+                t_res = await self.api.request("GET", "/operator/tickets", operator=True)
+                tickets_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=10,
+                        padding=10,
+                        content=ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Column(
+                                    spacing=2,
+                                    controls=[
+                                        ft.Text(
+                                            f"{t['username']} ({t['friend_id']}) - {t['status'].upper()}",
+                                            weight=ft.FontWeight.BOLD,
+                                            color=NEON_AMBER if t["status"] == "pending" else NEON_EMERALD,
+                                        ),
+                                        ft.Text(f"Email: {t['recovery_email']}", size=12, color=TEXT_MUTED),
+                                    ],
+                                ),
+                                ft.ElevatedButton(
+                                    "APPROVE RESET",
+                                    bgcolor=NEON_EMERALD,
+                                    color=BG_OBSIDIAN,
+                                    disabled=(t["status"] != "pending"),
+                                    on_click=lambda e, tid=t["id"]: self.page.run_task(approve_ticket, tid),
+                                ),
+                            ],
+                        ),
+                    )
+                    for t in t_res.get("tickets", [])
+                ] or [ft.Text("No recovery tickets.", size=12, color=TEXT_MUTED)]
+            except Exception:
+                pass
+
+            try:
+                p_res = await self.api.request("GET", "/operator/players", operator=True)
+                players_col.controls = [
+                    ft.Container(
+                        bgcolor=BG_CARD,
+                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border_radius=10,
+                        padding=10,
+                        content=ft.Column(
+                            spacing=2,
+                            controls=[
+                                ft.Text(
+                                    f"{p['username']} | {p['friend_id']} | XP: {p.get('xp', 0)}",
+                                    weight=ft.FontWeight.BOLD,
+                                    color=TEXT_PRIMARY,
+                                ),
+                                ft.Text(
+                                    f"Code: {p.get('secret_code', '')} | Email: {p.get('recovery_email') or 'None'}",
+                                    size=12,
+                                    color=NEON_CYAN,
+                                ),
+                            ],
+                        ),
+                    )
+                    for p in p_res.get("players", [])
+                ]
+            except Exception:
+                pass
+            self.page.update()
+
+        async def save_broadcast(e: Any) -> None:
+            try:
+                res = await self.api.request(
+                    "POST",
+                    "/operator/broadcast",
+                    {"active": bool(b_active.value), "message": b_msg.value or "", "level": "info"},
+                    operator=True,
+                )
+                self.remote_config.update(res)
+                self.notify("Broadcast updated.", NEON_EMERALD)
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        async def save_ota(e: Any) -> None:
+            try:
+                overrides = dict(self.remote_config.get("games_override") or {})
+                overrides["QDotMarket"] = {
+                    "status": market_status_dd.value or "ACTIVE",
+                    "patch_notes": market_notes_tf.value or "",
+                }
+                res = await self.api.request(
+                    "POST",
+                    "/operator/ota-config",
+                    {
+                        "min_launcher_version": min_ver_tf.value or LAUNCHER_VERSION,
+                        "games_override": overrides,
+                    },
+                    operator=True,
+                )
+                self.remote_config.update(res)
+                self.notify("OTA configuration pushed.", NEON_EMERALD)
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        async def approve_ticket(ticket_id: Any) -> None:
+            try:
+                await self.api.request(
+                    "POST", "/operator/approve-reset", {"ticket_id": ticket_id}, operator=True
+                )
+                self.notify("Recovery ticket approved.", NEON_EMERALD)
+                await load_operator_data()
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        async def download_snapshot(e: Any) -> None:
+            try:
+                snap = await self.api.request("GET", "/operator/snapshot/export", operator=True)
+                self.pending_snapshot_data = snap
+                self.export_picker.save_file(file_name="qdot_cloud_snapshot.json")
+            except Exception as ex:
+                self.notify(str(ex), NEON_ROSE)
+
+        def trigger_restore(e: Any) -> None:
+            self.restore_picker.pick_files(allow_multiple=False, allowed_extensions=["json"])
+
+        self.page.run_task(load_operator_data)
+
+        return ft.Column(
+            scroll=ft.ScrollMode.AUTO,
+            spacing=14,
+            controls=[
+                ft.Text("OPERATOR CONTROL DECK", size=16, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=14,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Text("LIVE BROADCAST BANNER", size=12, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                            b_active,
+                            b_msg,
+                            ft.ElevatedButton(
+                                "PUSH BROADCAST",
+                                bgcolor=NEON_CYAN,
+                                color=BG_OBSIDIAN,
+                                on_click=lambda e: self.page.run_task(save_broadcast, e),
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=14,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Text("OTA GAME & VERSION CONTROL", size=12, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                            ft.Row(spacing=10, wrap=True, controls=[min_ver_tf, market_status_dd]),
+                            market_notes_tf,
+                            ft.ElevatedButton(
+                                "APPLY OTA CONFIG",
+                                bgcolor=NEON_EMERALD,
+                                color=BG_OBSIDIAN,
+                                on_click=lambda e: self.page.run_task(save_ota, e),
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    bgcolor=BG_CARD,
+                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border_radius=12,
+                    padding=14,
+                    content=ft.Column(
+                        spacing=10,
+                        controls=[
+                            ft.Text("CLOUD SNAPSHOT EXPORT & RESTORE", size=12, weight=ft.FontWeight.BOLD, color=NEON_AMBER),
+                            ft.Row(
+                                spacing=10,
+                                controls=[
+                                    ft.ElevatedButton(
+                                        "DOWNLOAD SNAPSHOT (.JSON)",
+                                        icon=ft.Icons.DOWNLOAD,
+                                        bgcolor=BG_ELEVATED,
+                                        color=NEON_CYAN,
+                                        on_click=lambda e: self.page.run_task(download_snapshot, e),
+                                    ),
+                                    ft.ElevatedButton(
+                                        "UPLOAD & RESTORE SNAPSHOT",
+                                        icon=ft.Icons.UPLOAD_FILE,
+                                        bgcolor=BG_ELEVATED,
+                                        color=NEON_AMBER,
+                                        on_click=trigger_restore,
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Text("RECOVERY TICKETS", size=13, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                tickets_col,
+                ft.Text("REGISTERED PLAYERS", size=13, weight=ft.FontWeight.BOLD, color=NEON_CYAN),
+                players_col,
+            ],
+        )
+
+    def _handle_export_picker(self, e: ft.FilePickerResultEvent) -> None:
+        if e.path and self.pending_snapshot_data is not None:
+            try:
+                with open(e.path, "w", encoding="utf-8") as f:
+                    json.dump(self.pending_snapshot_data, f, indent=2)
+                self.notify("Snapshot exported successfully.", NEON_EMERALD)
+            except Exception as ex:
+                self.notify(f"Export failed: {ex}", NEON_ROSE)
+        self.pending_snapshot_data = None
+
+    def _handle_restore_picker(self, e: ft.FilePickerResultEvent) -> None:
+        if not e.files:
+            return
+        file_path = e.files[0].path
+        if not file_path:
+            return
+        self.page.run_task(self._restore_snapshot_from_file, file_path)
+
+    async def _restore_snapshot_from_file(self, file_path: str) -> None:
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                snap = json.load(f)
+            res = await self.api.request("POST", "/operator/snapshot/restore", snap, operator=True)
+            self.notify(f"Snapshot restored: {res.get('counts', {})}", NEON_EMERALD)
+        except Exception as ex:
+            self.notify(f"Restore failed: {ex}", NEON_ROSE)
