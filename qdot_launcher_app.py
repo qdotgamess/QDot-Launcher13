@@ -1788,14 +1788,14 @@ class QDotLauncherApp:
                                 spacing=10,
                                 controls=[
                                     ft.ElevatedButton(
-                                        "DOWNLOAD SNAPSHOT (.JSON)",
+                                        "EXPORT JSON",
                                         icon=ft.Icons.DOWNLOAD,
                                         bgcolor=BG_ELEVATED,
                                         color=NEON_CYAN,
                                         on_click=lambda e: self.page.run_task(download_snapshot, e),
                                     ),
                                     ft.ElevatedButton(
-                                        "UPLOAD & RESTORE SNAPSHOT",
+                                        "RESTORE JSON",
                                         icon=ft.Icons.UPLOAD_FILE,
                                         bgcolor=BG_ELEVATED,
                                         color=NEON_AMBER,

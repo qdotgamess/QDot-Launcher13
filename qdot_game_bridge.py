@@ -403,7 +403,8 @@ class QDotMarketBridge:
                                         ],
                                     ),
                                     ft.Row(
-                                        spacing=6,
+                                        spacing=4,
+                                        wrap=True,
                                         controls=[
                                             ft.OutlinedButton(
                                                 "BUY 1",
@@ -464,7 +465,7 @@ class QDotMarketBridge:
                         spacing=8,
                         controls=[
                             ft.ElevatedButton(
-                                "NEXT DAY (+1D)",
+                                "+1D",
                                 icon=ft.Icons.FAST_FORWARD,
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_EMERALD,
@@ -476,7 +477,7 @@ class QDotMarketBridge:
                                 on_click=lambda e: self._skip_days(1),
                             ),
                             ft.ElevatedButton(
-                                "SKIP +7D",
+                                "+7D",
                                 icon=ft.Icons.DOUBLE_ARROW,
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_CYAN,
@@ -488,7 +489,7 @@ class QDotMarketBridge:
                                 on_click=lambda e: self._skip_days(7),
                             ),
                             ft.ElevatedButton(
-                                "SKIP +30D",
+                                "+30D",
                                 icon=ft.Icons.CALENDAR_MONTH,
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_AMBER,
@@ -533,7 +534,8 @@ class QDotMarketBridge:
                         ],
                     ),
                     ft.Row(
-                        spacing=24,
+                        spacing=12,
+                        wrap=True,
                         controls=[
                             ft.Column(
                                 horizontal_alignment=ft.CrossAxisAlignment.END,
