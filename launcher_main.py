@@ -6,7 +6,7 @@ def main(page: ft.Page):
     page.bgcolor = "#080B10"
     page.theme_mode = ft.ThemeMode.DARK
 
-    page.add(ft.Container(expand=True, alignment=ft.alignment.center,
+    page.add(ft.Container(expand=True, alignment=ft.Alignment.center,
         content=ft.Column([ft.Text("QDOT GAMES", size=32, weight=ft.FontWeight.BOLD, color="#00FF88"),
                            ft.Text("P R E S E N T S", color="#00E5FF")], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER)))
     page.update()

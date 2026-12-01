@@ -838,7 +838,7 @@ class QDotLauncherApp:
         top_bar = ft.Container(
             bgcolor=BG_SURFACE,
             border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_SUBTLE)),
-            padding=ft.padding.symmetric(horizontal=16, vertical=10),
+            padding=ft.Padding.symmetric(horizontal=16, vertical=10),
             content=ft.Row(
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -859,7 +859,7 @@ class QDotLauncherApp:
                                 bgcolor=BG_CARD,
                                 border=ft.Border.all(1, BORDER_SUBTLE),
                                 border_radius=8,
-                                padding=ft.padding.symmetric(horizontal=10, vertical=5),
+                                padding=ft.Padding.symmetric(horizontal=10, vertical=5),
                                 content=ft.Text(
                                     self.session.get("friend_id", "QD-0000"),
                                     size=12,
@@ -974,7 +974,7 @@ class QDotLauncherApp:
                                         bgcolor=BG_ELEVATED,
                                         border=ft.Border.all(1, st_col),
                                         border_radius=6,
-                                        padding=ft.padding.symmetric(horizontal=8, vertical=3),
+                                        padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                                         content=ft.Text(st, size=10, weight=ft.FontWeight.BOLD, color=st_col),
                                     ),
                                 ],

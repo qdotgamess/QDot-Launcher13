@@ -419,7 +419,7 @@ class QDotMarketBridge:
             bgcolor=BG_SURFACE,
             border=ft.Border.all(1, NEON_CYAN),
             border_radius=12,
-            padding=ft.padding.symmetric(horizontal=16, vertical=12),
+            padding=ft.Padding.symmetric(horizontal=16, vertical=12),
             content=ft.Row(
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -539,7 +539,7 @@ class QDotMarketBridge:
             bgcolor=BG_CARD,
             border=ft.Border.all(1, BORDER_SUBTLE),
             border_radius=10,
-            padding=ft.padding.symmetric(horizontal=14, vertical=10),
+            padding=ft.Padding.symmetric(horizontal=14, vertical=10),
             content=ft.Row(
                 spacing=8,
                 controls=[
