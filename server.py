@@ -43,11 +43,6 @@ async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
             await flet_fastapi.app_manager.shutdown()
 
 
-from fastapi.responses import JSONResponse
-@app.exception_handler(Exception)
-async def _global_err(request, exc):
-    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {str(exc)[:220]}"})
-
 app = FastAPI(title="QDot Cloud API & Web Launcher", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
@@ -59,6 +54,11 @@ app.add_middleware(
 )
 
 api_router = APIRouter()
+from fastapi.responses import JSONResponse
+@app.exception_handler(Exception)
+async def _global_err(request, exc):
+    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {str(exc)[:220]}"})
+
 
 
 # ------------------------------------------------------------------------------
