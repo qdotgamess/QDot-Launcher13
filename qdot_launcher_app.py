@@ -833,41 +833,41 @@ class QDotLauncherApp:
             ("profile", "Profile", ft.Icons.PERSON),
         ]
         if is_op:
-            nav_items.append(("operator", "Operator", ft.Icons.ADMIN_PANEL_SETTINGS))
+            nav_items.append(("operator", "Op", ft.Icons.ADMIN_PANEL_SETTINGS))
 
-        nav_buttons: List[ft.Control] = []
+        bottom_items: List[ft.Control] = []
         for key, label, icon in nav_items:
             selected = self.current_tab == key
-            nav_buttons.append(
-                ft.TextButton(
-                    content=ft.Row(
-                        spacing=6,
+            bottom_items.append(
+                ft.Container(
+                    expand=True,
+                    padding=ft.Padding.symmetric(vertical=8, horizontal=2),
+                    bgcolor=BG_ELEVATED if selected else "transparent",
+                    border_radius=10,
+                    on_click=lambda e, k=key: self._switch_tab(k),
+                    content=ft.Column(
+                        spacing=3,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
-                            ft.Icon(icon, size=18, color=NEON_EMERALD if selected else TEXT_MUTED),
+                            ft.Icon(icon, size=20, color=NEON_EMERALD if selected else TEXT_MUTED),
                             ft.Text(
                                 label,
-                                size=13,
+                                size=10,
                                 weight=ft.FontWeight.BOLD if selected else ft.FontWeight.W_500,
                                 color=NEON_EMERALD if selected else TEXT_MUTED,
                             ),
                         ],
                     ),
-                    style=ft.ButtonStyle(
-                        bgcolor=BG_ELEVATED if selected else "transparent",
-                        shape=ft.RoundedRectangleBorder(radius=8),
-                    ),
-                    on_click=lambda e, k=key: self._switch_tab(k),
                 )
             )
 
         top_bar = ft.Container(
             bgcolor=BG_SURFACE,
             border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_SUBTLE)),
-            padding=ft.Padding.symmetric(horizontal=16, vertical=10),
+            padding=ft.Padding.symmetric(horizontal=14, vertical=8),
             content=ft.Row(
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                wrap=True,
                 controls=[
                     ft.Row(
                         spacing=8,
@@ -876,9 +876,8 @@ class QDotLauncherApp:
                             ft.Text("QDOT", size=18, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
                         ],
                     ),
-                    ft.Row(spacing=4, wrap=True, controls=nav_buttons),
                     ft.Row(
-                        spacing=10,
+                        spacing=8,
                         controls=[
                             ft.Container(
                                 bgcolor=BG_CARD,
@@ -904,6 +903,13 @@ class QDotLauncherApp:
             ),
         )
 
+        bottom_bar = ft.Container(
+            bgcolor=BG_SURFACE,
+            border=ft.Border.only(top=ft.BorderSide(1, BORDER_SUBTLE)),
+            padding=ft.Padding.symmetric(horizontal=6, vertical=4),
+            content=ft.Row(spacing=2, controls=bottom_items),
+        )
+
         body = self._build_tab_content()
 
         self.root_container.content = ft.Column(
@@ -911,7 +917,8 @@ class QDotLauncherApp:
             spacing=0,
             controls=[
                 top_bar,
-                ft.Container(expand=True, padding=16, content=body),
+                ft.Container(expand=True, padding=12, content=body),
+                bottom_bar,
             ],
         )
         self.page.update()
@@ -1321,7 +1328,7 @@ class QDotLauncherApp:
     def _build_comms_tab(self) -> ft.Control:
         channel_title = ft.Text(self.active_chat_title, size=15, weight=ft.FontWeight.BOLD, color=NEON_CYAN)
         messages_col = ft.Column(spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
-        dm_buttons_col = ft.Column(spacing=6)
+        dm_buttons_col = ft.Row(spacing=8, scroll=ft.ScrollMode.AUTO)
         msg_input = ft.TextField(
             hint_text="Type a text message...",
             expand=True,
@@ -1414,20 +1421,19 @@ class QDotLauncherApp:
 
         self.page.run_task(load_comms)
 
-        return ft.Row(
+        return ft.Column(
             expand=True,
-            spacing=14,
+            spacing=10,
             controls=[
                 ft.Container(
-                    width=220,
                     bgcolor=BG_SURFACE,
                     border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
-                    padding=12,
+                    padding=10,
                     content=ft.Column(
-                        spacing=10,
+                        spacing=6,
                         controls=[
-                            ft.Text("CHANNELS", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
+                            ft.Text("CHANNELS", size=11, weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
                             dm_buttons_col,
                         ],
                     ),
