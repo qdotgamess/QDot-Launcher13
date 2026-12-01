@@ -57,12 +57,12 @@ def resolve_api_url(page: Optional[ft.Page] = None) -> str:
     # On Render unified hosting, Flet's Python runtime executes on the same server
     if os.environ.get("PORT") or (page is not None and getattr(page, "web", False)):
         if os.environ.get("PORT"):
-            return f"http://127.0.0.1:{os.environ['PORT']}/api"
+            return f"http://127.0.0.1:10000.1:{os.environ['PORT']}/api"
         if page is not None and getattr(page, "url", None):
             parsed = urlparse(page.url)
             if parsed.scheme and parsed.netloc:
                 return f"{parsed.scheme}://{parsed.netloc}/api"
-        return "http://127.0.0.1:8000/api"
+        return "http://127.0.0.1:10000.1:8000/api"
 
     return DEFAULT_QDOT_API_URL
 

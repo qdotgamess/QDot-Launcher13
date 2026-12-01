@@ -919,3 +919,4 @@ ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 os.makedirs(ASSETS_DIR, exist_ok=True)
 
 app.mount("/", flet_fastapi.app(flet_main, assets_dir=ASSETS_DIR))
+app.mount("/", flet_fastapi.app(flet_main, assets_dir="assets"))
