@@ -233,7 +233,7 @@ class QDotLauncherApp:
                         height=88,
                         border_radius=22,
                         bgcolor=BG_CARD,
-                        border=ft.border.all(2, NEON_EMERALD),
+                        border=ft.Border.all(2, NEON_EMERALD),
                         alignment=ft.Alignment(0, 0),
                         content=ft.Icon(ft.Icons.BOLT, color=NEON_EMERALD, size=44),
                     ),
@@ -351,7 +351,7 @@ class QDotLauncherApp:
         card = ft.Container(
             width=420,
             bgcolor=BG_CARD,
-            border=ft.border.all(1, BORDER_SUBTLE),
+            border=ft.Border.all(1, BORDER_SUBTLE),
             border_radius=16,
             padding=28,
             content=ft.Column(
@@ -451,7 +451,7 @@ class QDotLauncherApp:
                     ),
                     ft.Container(
                         bgcolor=BG_SURFACE,
-                        border=ft.border.all(1, NEON_CYAN),
+                        border=ft.Border.all(1, NEON_CYAN),
                         border_radius=10,
                         padding=12,
                         content=ft.Column(
@@ -464,7 +464,7 @@ class QDotLauncherApp:
                     ),
                     ft.Container(
                         bgcolor=BG_SURFACE,
-                        border=ft.border.all(1, NEON_EMERALD),
+                        border=ft.Border.all(1, NEON_EMERALD),
                         border_radius=10,
                         padding=12,
                         content=ft.Row(
@@ -531,7 +531,7 @@ class QDotLauncherApp:
         card = ft.Container(
             width=420,
             bgcolor=BG_CARD,
-            border=ft.border.all(1, BORDER_SUBTLE),
+            border=ft.Border.all(1, BORDER_SUBTLE),
             border_radius=16,
             padding=28,
             content=ft.Column(
@@ -837,7 +837,7 @@ class QDotLauncherApp:
 
         top_bar = ft.Container(
             bgcolor=BG_SURFACE,
-            border=ft.border.only(bottom=ft.BorderSide(1, BORDER_SUBTLE)),
+            border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_SUBTLE)),
             padding=ft.padding.symmetric(horizontal=16, vertical=10),
             content=ft.Row(
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -857,7 +857,7 @@ class QDotLauncherApp:
                         controls=[
                             ft.Container(
                                 bgcolor=BG_CARD,
-                                border=ft.border.all(1, BORDER_SUBTLE),
+                                border=ft.Border.all(1, BORDER_SUBTLE),
                                 border_radius=8,
                                 padding=ft.padding.symmetric(horizontal=10, vertical=5),
                                 content=ft.Text(
@@ -927,7 +927,7 @@ class QDotLauncherApp:
             controls.append(
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, b_color),
+                    border=ft.Border.all(1, b_color),
                     border_radius=12,
                     padding=14,
                     content=ft.Row(
@@ -960,7 +960,7 @@ class QDotLauncherApp:
                 ft.Container(
                     width=340,
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=14,
                     padding=18,
                     content=ft.Column(
@@ -972,7 +972,7 @@ class QDotLauncherApp:
                                     ft.Text(g["title"], size=18, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
                                     ft.Container(
                                         bgcolor=BG_ELEVATED,
-                                        border=ft.border.all(1, st_col),
+                                        border=ft.Border.all(1, st_col),
                                         border_radius=6,
                                         padding=ft.padding.symmetric(horizontal=8, vertical=3),
                                         content=ft.Text(st, size=10, weight=ft.FontWeight.BOLD, color=st_col),
@@ -998,7 +998,7 @@ class QDotLauncherApp:
         controls.append(
             ft.Container(
                 bgcolor=BG_SURFACE,
-                border=ft.border.all(1, BORDER_SUBTLE),
+                border=ft.Border.all(1, BORDER_SUBTLE),
                 border_radius=14,
                 padding=18,
                 content=ft.Row(
@@ -1034,7 +1034,7 @@ class QDotLauncherApp:
             cards.append(
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=16,
                     content=ft.Row(
@@ -1105,7 +1105,7 @@ class QDotLauncherApp:
                 friends_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=10,
                         padding=12,
                         content=ft.Row(
@@ -1139,7 +1139,7 @@ class QDotLauncherApp:
                 requests_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, NEON_CYAN),
+                        border=ft.Border.all(1, NEON_CYAN),
                         border_radius=10,
                         padding=10,
                         content=ft.Row(
@@ -1182,7 +1182,7 @@ class QDotLauncherApp:
                 leaderboard_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=10,
                         padding=10,
                         content=ft.Row(
@@ -1339,7 +1339,7 @@ class QDotLauncherApp:
                 messages_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=8,
                         padding=10,
                         content=ft.Column(
@@ -1396,7 +1396,7 @@ class QDotLauncherApp:
                 ft.Container(
                     width=220,
                     bgcolor=BG_SURFACE,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=12,
                     content=ft.Column(
@@ -1410,7 +1410,7 @@ class QDotLauncherApp:
                 ft.Container(
                     expand=True,
                     bgcolor=BG_SURFACE,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=14,
                     content=ft.Column(
@@ -1473,7 +1473,7 @@ class QDotLauncherApp:
                 patch_items.append(
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=10,
                         padding=12,
                         content=ft.Column(
@@ -1492,7 +1492,7 @@ class QDotLauncherApp:
             controls=[
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=14,
                     padding=18,
                     content=ft.Column(
@@ -1580,7 +1580,7 @@ class QDotLauncherApp:
                 tickets_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=10,
                         padding=10,
                         content=ft.Row(
@@ -1617,7 +1617,7 @@ class QDotLauncherApp:
                 players_col.controls = [
                     ft.Container(
                         bgcolor=BG_CARD,
-                        border=ft.border.all(1, BORDER_SUBTLE),
+                        border=ft.Border.all(1, BORDER_SUBTLE),
                         border_radius=10,
                         padding=10,
                         content=ft.Column(
@@ -1706,7 +1706,7 @@ class QDotLauncherApp:
                 ft.Text("OPERATOR CONTROL DECK", size=16, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=14,
                     content=ft.Column(
@@ -1726,7 +1726,7 @@ class QDotLauncherApp:
                 ),
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=14,
                     content=ft.Column(
@@ -1746,7 +1746,7 @@ class QDotLauncherApp:
                 ),
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=12,
                     padding=14,
                     content=ft.Column(

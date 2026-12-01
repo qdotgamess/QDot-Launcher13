@@ -67,7 +67,7 @@ def _border(color, width=1):
     try:
         return ft.Border.all(width, color)
     except Exception:
-        return ft.border.all(width, color)
+        return ft.Border.all(width, color)
 
 
 def _upd(c):
