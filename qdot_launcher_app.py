@@ -57,7 +57,7 @@ def resolve_api_url(page: Optional[ft.Page] = None) -> str:
     # On Render unified hosting, Flet's Python runtime executes on the same server
     if os.environ.get("PORT") or (page is not None and getattr(page, "web", False)):
         if os.environ.get("PORT"):
-            return f"https://qdot-launcher13.onrender.com'PORT']}/api"
+            return "https://qdot-launcher13.onrender.com"
         if page is not None and getattr(page, "url", None):
             parsed = urlparse(page.url)
             if parsed.scheme and parsed.netloc:
