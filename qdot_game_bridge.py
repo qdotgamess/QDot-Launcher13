@@ -7,6 +7,19 @@ import types
 from typing import Any, Callable, Dict, List, Optional
 
 import flet as ft
+def _page_open(self, ctrl):
+    try:
+        if hasattr(self, "show_dialog"): self.show_dialog(ctrl)
+        elif ctrl not in self.overlay: self.overlay.append(ctrl); ctrl.open = True; self.update()
+    except Exception: pass
+def _page_close(self, ctrl):
+    try:
+        if hasattr(self, "pop_dialog"): self.pop_dialog()
+        else: ctrl.open = False; self.update()
+    except Exception: pass
+if not hasattr(ft.Page, "open"): ft.Page.open = _page_open
+if not hasattr(ft.Page, "close"): ft.Page.close = _page_close
+
 if not hasattr(ft, "ElevatedButton"): ft.ElevatedButton = getattr(ft, "Button", ft.Container)
 if not hasattr(ft, "FilledButton"): ft.FilledButton = getattr(ft, "Button", ft.Container)
 if not hasattr(ft, "OutlinedButton"): ft.OutlinedButton = getattr(ft, "Button", ft.Container)

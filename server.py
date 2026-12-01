@@ -925,4 +925,8 @@ os.makedirs(ASSETS_DIR, exist_ok=True)
 
 app.include_router(api_router, prefix="/api")
 app.include_router(api_router)
+
+
+app.include_router(api_router, prefix="/api")
+app.include_router(api_router)
 app.mount("/", flet_fastapi.app(flet_main, assets_dir=ASSETS_DIR))
