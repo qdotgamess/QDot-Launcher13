@@ -1,8 +1,3 @@
-class _DummyPicker(ft.Container):
-    def __init__(self, *a, **k): super().__init__(visible=False)
-    def save_file(self, *a, **k): pass
-    def pick_files(self, *a, **k): pass
-
 import asyncio
 import hashlib
 import json
@@ -12,6 +7,12 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import flet as ft
+
+class _DummyPicker(ft.Container):
+    def __init__(self, *a, **k): super().__init__(visible=False)
+    def save_file(self, *a, **k): pass
+    def pick_files(self, *a, **k): pass
+
 import httpx
 
 from qdot_game_bridge import (
