@@ -1,5 +1,5 @@
-class _DummyPicker:
-    def __init__(self, *a, **k): pass
+class _DummyPicker(ft.Container):
+    def __init__(self, *a, **k): super().__init__(visible=False)
     def save_file(self, *a, **k): pass
     def pick_files(self, *a, **k): pass
 
@@ -205,7 +205,6 @@ class QDotLauncherApp:
         self.page.bgcolor = BG_OBSIDIAN
         self.page.padding = 0
         self.page.theme_mode = ft.ThemeMode.DARK
-        self.page.overlay.extend([self.export_picker, self.restore_picker])
 
         self.page.add(self.root_container)
         self.page.run_task(self._fetch_remote_config)
