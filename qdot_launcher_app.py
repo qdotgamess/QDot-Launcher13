@@ -169,7 +169,10 @@ class QDotCloudClient:
                 params=params,
                 headers=headers,
             )
-            data = resp.json() if resp.content else {}
+            try:
+                data = resp.json() if resp.content else {}
+            except Exception:
+                raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:160]}")
             if resp.status_code >= 400:
                 detail = data.get("detail", "Request failed.") if isinstance(data, dict) else "Request failed."
                 raise RuntimeError(str(detail))
