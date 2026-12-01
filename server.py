@@ -53,7 +53,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-api_router = APIRouter(prefix="/api")
+api_router = APIRouter()
 
 
 # ------------------------------------------------------------------------------
@@ -918,7 +918,11 @@ app.include_router(api_router)
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 os.makedirs(ASSETS_DIR, exist_ok=True)
 
+
+
+
+
+
+app.include_router(api_router, prefix="/api")
+app.include_router(api_router)
 app.mount("/", flet_fastapi.app(flet_main, assets_dir=ASSETS_DIR))
-
-
-app.mount("/", flet_fastapi.app(flet_main, assets_dir="assets"))
