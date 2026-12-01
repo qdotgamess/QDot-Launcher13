@@ -7,6 +7,15 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import flet as ft
+if not hasattr(ft, "ElevatedButton"): ft.ElevatedButton = getattr(ft, "Button", ft.Container)
+if not hasattr(ft, "FilledButton"): ft.FilledButton = getattr(ft, "Button", ft.Container)
+if not hasattr(ft, "OutlinedButton"): ft.OutlinedButton = getattr(ft, "Button", ft.Container)
+if not hasattr(ft, "TextButton"): ft.TextButton = getattr(ft, "Button", ft.Container)
+if not hasattr(ft, "border") and hasattr(ft, "Border"): ft.border = ft.Border
+if not hasattr(ft, "alignment") and hasattr(ft, "Alignment"): ft.alignment = ft.Alignment
+if not hasattr(ft, "padding") and hasattr(ft, "Padding"): ft.padding = ft.Padding
+if not hasattr(ft, "margin") and hasattr(ft, "Margin"): ft.margin = ft.Margin
+
 
 class _DummyPicker(ft.Container):
     def __init__(self, *a, **k): super().__init__(visible=False)
