@@ -176,8 +176,8 @@ class QDotLauncherApp:
         self.secret_revealed = False
         self.in_game = False
 
-        self.export_picker = ft.Container(visible=False # )
-        self.restore_picker = ft.Container(visible=False # )
+        self.export_picker = _DummyPicker()
+        self.restore_picker = _DummyPicker()
         self.export_picker.on_result = self._handle_export_picker
         self.restore_picker.on_result = self._handle_restore_picker
         self.pending_snapshot_data: Optional[Dict[str, Any]] = None
