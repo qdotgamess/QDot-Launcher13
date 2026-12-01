@@ -19,7 +19,7 @@ from qdot_launcher_app import main as flet_main
 
 # ==============================================================================
 # QDOT LAUNCHER v2.0 - UNIFIED RENDER WEB + CLOUD API (OPTION B)
-# QDot Games | Internal Division: QDot Studuo | contact.qdotgames@gmail.com
+# QDot Games | Internal Division: QDot Studio | contact.qdotgames@gmail.com
 # ==============================================================================
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()

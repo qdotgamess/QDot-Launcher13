@@ -42,10 +42,10 @@ from qdot_game_bridge import (
 
 # ==============================================================================
 # QDOT LAUNCHER v2.0 - CLOUD FRONTEND (FLET >= 0.80.0)
-# QDot Games | Internal Division: QDot Studuo | contact.qdotgames@gmail.com
+# QDot Games | Internal Division: QDot Studio | contact.qdotgames@gmail.com
 # ==============================================================================
 
-DEFAULT_QDOT_API_URL = "https://qdot-cloud-api.onrender.com/api"
+DEFAULT_QDOT_API_URL = "https://qdot-launcher13.onrender.com/api"
 LAUNCHER_VERSION = "2.0.0"
 
 
@@ -57,12 +57,12 @@ def resolve_api_url(page: Optional[ft.Page] = None) -> str:
     # On Render unified hosting, Flet's Python runtime executes on the same server
     if os.environ.get("PORT") or (page is not None and getattr(page, "web", False)):
         if os.environ.get("PORT"):
-            return f"http://127.0.0.1:10000.1:{os.environ['PORT']}/api"
+            return f"https://qdot-launcher13.onrender.com.1:{os.environ['PORT']}/api"
         if page is not None and getattr(page, "url", None):
             parsed = urlparse(page.url)
             if parsed.scheme and parsed.netloc:
                 return f"{parsed.scheme}://{parsed.netloc}/api"
-        return "http://127.0.0.1:10000.1:8000/api"
+        return "https://qdot-launcher13.onrender.com.1:8000/api"
 
     return DEFAULT_QDOT_API_URL
 
@@ -247,7 +247,7 @@ class QDotLauncherApp:
                         content=ft.Icon(ft.Icons.BOLT, color=NEON_EMERALD, size=44),
                     ),
                     ft.Text("QDOT GAMES", size=30, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                    ft.Text("QDOT STUDUO", size=13, weight=ft.FontWeight.W_600, color=NEON_CYAN),
+                    ft.Text("QDOT STUDIO", size=13, weight=ft.FontWeight.W_600, color=NEON_CYAN),
                 ],
             ),
         )
@@ -1018,7 +1018,7 @@ class QDotLauncherApp:
                             controls=[
                                 ft.Text("QDOT EXPANSION DECK", size=15, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
                                 ft.Text(
-                                    "Upcoming modules from QDot Studuo will appear here automatically.",
+                                    "Upcoming modules from QDot Studio will appear here automatically.",
                                     size=12,
                                     color=TEXT_MUTED,
                                 ),
