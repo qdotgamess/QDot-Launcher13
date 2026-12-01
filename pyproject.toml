@@ -1,0 +1,9 @@
+[project]
+name = "qdot-launcher"
+version = "1.0.0"
+description = "QDot Games Console Launcher"
+dependencies = ["flet"]
+
+[tool.flet]
+org = "com.qdotgames"
+product = "QDot Launcher"
