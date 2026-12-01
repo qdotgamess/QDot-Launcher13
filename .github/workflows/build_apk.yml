@@ -1,0 +1,22 @@
+name: Build QDot Launcher APK
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+      - name: Install Flet & Build APK
+        run: |
+          pip install flet
+          flet build apk --yes
+      - name: Upload QDot Launcher APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: QDot_Launcher_APK
+          path: build/apk/*.apk
