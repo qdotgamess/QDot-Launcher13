@@ -1,9 +1,15 @@
 [project]
 name = "qdot-launcher"
-version = "1.0.0"
-description = "QDot Games Console Launcher"
+version = "1.1.0"
+description = "QDot Games Console Launcher & Quant Exchange"
 dependencies = ["flet"]
 
 [tool.flet]
 org = "com.qdotgames"
 product = "QDot Launcher"
+company = "QDot Games"
+copyright = "Copyright (C) 2026 QDot Games"
+
+[tool.flet.splash]
+color = "#06080C"
+dark_color = "#06080C"

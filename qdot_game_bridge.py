@@ -1,3 +1,6 @@
+import os, tempfile
+_WDIR = os.environ.get("FLET_APP_STORAGE_DATA") or tempfile.gettempdir()
+os.makedirs(_WDIR, exist_ok=True)
 """
 qdot_game_bridge.py  -  QDotMarket native console viewport
 QDot Games  |  Quantum Console OS v4.2
