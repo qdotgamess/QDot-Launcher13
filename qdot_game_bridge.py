@@ -1266,19 +1266,19 @@ if __name__ == "__main__":
     ft.run(_main)
 
 
-# --- QDOT_MARKET_INTRO_PATCHED ---
+# --- QDOT_MARKET_CINEMATIC_V2 ---
 import asyncio as _qdot_mkt_asyncio
 import inspect as _qdot_mkt_inspect
 import flet as _qdot_mkt_ft
 
 
-def _qdot_build_candle(body_h: int, wick_h: int, color: str):
+def _qdot_mkt_make_candle(body_h: int, wick_h: int, color: str):
     wick = _qdot_mkt_ft.Container(
         width=2,
         height=wick_h,
         bgcolor=color,
         border_radius=_qdot_mkt_ft.BorderRadius.all(1),
-        animate=_qdot_mkt_ft.Animation(110, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate=_qdot_mkt_ft.Animation(140, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
     )
     body = _qdot_mkt_ft.Container(
         width=12,
@@ -1287,81 +1287,87 @@ def _qdot_build_candle(body_h: int, wick_h: int, color: str):
         border_radius=_qdot_mkt_ft.BorderRadius.all(2),
         shadow=_qdot_mkt_ft.BoxShadow(
             spread_radius=0,
-            blur_radius=10,
+            blur_radius=12,
             color=color,
         ),
-        animate=_qdot_mkt_ft.Animation(110, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate=_qdot_mkt_ft.Animation(140, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
     )
     col = _qdot_mkt_ft.Container(
         width=16,
-        height=74,
+        height=88,
         alignment=_qdot_mkt_ft.Alignment(0, 1),
         content=_qdot_mkt_ft.Stack(
             width=16,
-            height=74,
+            height=88,
             controls=[
-                _qdot_mkt_ft.Container(
-                    width=16,
-                    height=74,
-                    alignment=_qdot_mkt_ft.Alignment(0, 0),
-                    content=wick,
-                ),
-                _qdot_mkt_ft.Container(
-                    width=16,
-                    height=74,
-                    alignment=_qdot_mkt_ft.Alignment(0, 0),
-                    content=body,
-                ),
+                _qdot_mkt_ft.Container(width=16, height=88, alignment=_qdot_mkt_ft.Alignment(0, 0), content=wick),
+                _qdot_mkt_ft.Container(width=16, height=88, alignment=_qdot_mkt_ft.Alignment(0, 0), content=body),
             ],
         ),
     )
     return col, body, wick
 
 
-def _qdot_build_market_overlay():
-    candles_spec = [
-        (18, 30, "#FF2A5F"),
-        (26, 40, "#00FF88"),
+def _qdot_build_market_cinematic_overlay(on_skip):
+    init_specs = [
         (20, 34, "#FF2A5F"),
-        (32, 48, "#00FF88"),
-        (24, 38, "#00FF88"),
+        (30, 44, "#00FF88"),
+        (18, 30, "#FF2A5F"),
+        (36, 52, "#00FF88"),
+        (24, 38, "#FF2A5F"),
+        (40, 56, "#00FF88"),
+        (28, 42, "#00FF88"),
     ]
-    candle_widgets = [_qdot_build_candle(bh, wh, c) for bh, wh, c in candles_spec]
+    candles = [_qdot_mkt_make_candle(bh, wh, c) for bh, wh, c in init_specs]
 
     chart_icon = _qdot_mkt_ft.Icon(
         _qdot_mkt_ft.Icons.CANDLESTICK_CHART,
-        size=46,
+        size=48,
         color="#00FF88",
         opacity=0.0,
-        scale=0.6,
-        animate_opacity=_qdot_mkt_ft.Animation(220, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
-        animate_scale=_qdot_mkt_ft.Animation(260, _qdot_mkt_ft.AnimationCurve.EASE_OUT_BACK),
+        scale=0.5,
+        animate_opacity=_qdot_mkt_ft.Animation(260, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_mkt_ft.Animation(320, _qdot_mkt_ft.AnimationCurve.EASE_OUT_BACK),
     )
 
     candles_row = _qdot_mkt_ft.Row(
         alignment=_qdot_mkt_ft.MainAxisAlignment.CENTER,
         vertical_alignment=_qdot_mkt_ft.CrossAxisAlignment.END,
-        spacing=10,
-        controls=[cw[0] for cw in candle_widgets] + [chart_icon],
+        spacing=8,
+        controls=[c[0] for c in candles] + [chart_icon],
     )
 
-    title_text = _qdot_mkt_ft.Text(
+    market_title = _qdot_mkt_ft.Text(
         "QDOT MARKET",
-        size=26,
-        weight=_qdot_mkt_ft.FontWeight.W_800,
-        color="#F8FAFC",
-        style=_qdot_mkt_ft.TextStyle(letter_spacing=5),
+        size=30,
+        weight=_qdot_mkt_ft.FontWeight.BOLD,
+        color="#00FF88",
+        style=_qdot_mkt_ft.TextStyle(letter_spacing=8),
         opacity=0.0,
-        animate_opacity=_qdot_mkt_ft.Animation(240, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        scale=0.92,
+        animate_opacity=_qdot_mkt_ft.Animation(340, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_mkt_ft.Animation(340, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
     )
 
-    sub_text = _qdot_mkt_ft.Text(
-        "Mounting 115+ Equities • Syncing Stochastic Core...",
-        size=12,
-        weight=_qdot_mkt_ft.FontWeight.W_500,
-        color="#00FF88",
+    market_sub = _qdot_mkt_ft.Text(
+        "QUANTITATIVE EXCHANGE & LITIGATION SIMULATOR",
+        size=11,
+        weight=_qdot_mkt_ft.FontWeight.W_600,
+        color="#7C8B9E",
+        style=_qdot_mkt_ft.TextStyle(letter_spacing=3),
+        text_align=_qdot_mkt_ft.TextAlign.CENTER,
         opacity=0.0,
-        animate_opacity=_qdot_mkt_ft.Animation(240, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_mkt_ft.Animation(340, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+    )
+
+    telemetry_text = _qdot_mkt_ft.Text(
+        "MOUNTING 115+ EQUITIES...",
+        size=11,
+        weight=_qdot_mkt_ft.FontWeight.W_600,
+        color="#00FF88",
+        style=_qdot_mkt_ft.TextStyle(letter_spacing=2),
+        opacity=0.0,
+        animate_opacity=_qdot_mkt_ft.Animation(200, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
     )
 
     bar_fill = _qdot_mkt_ft.Container(
@@ -1371,14 +1377,14 @@ def _qdot_build_market_overlay():
         border_radius=_qdot_mkt_ft.BorderRadius.all(2),
         shadow=_qdot_mkt_ft.BoxShadow(
             spread_radius=0,
-            blur_radius=10,
+            blur_radius=12,
             color="#00FF88",
         ),
-        animate=_qdot_mkt_ft.Animation(520, _qdot_mkt_ft.AnimationCurve.EASE_IN_OUT),
+        animate=_qdot_mkt_ft.Animation(360, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
     )
 
     bar_track = _qdot_mkt_ft.Container(
-        width=300,
+        expand=True,
         height=4,
         bgcolor="#111827",
         border_radius=_qdot_mkt_ft.BorderRadius.all(2),
@@ -1388,28 +1394,66 @@ def _qdot_build_market_overlay():
         content=bar_fill,
     )
 
-    root = _qdot_mkt_ft.Container(
+    skip_hint = _qdot_mkt_ft.Text(
+        "TAP TO SKIP",
+        size=10,
+        color="#475569",
+        style=_qdot_mkt_ft.TextStyle(letter_spacing=2),
+    )
+
+    overlay = _qdot_mkt_ft.Container(
         expand=True,
-        bgcolor="#06080C",
-        alignment=_qdot_mkt_ft.Alignment(0, 0),
+        left=0,
+        top=0,
+        right=0,
+        bottom=0,
+        bgcolor="#04060A",
+        padding=_qdot_mkt_ft.Padding.symmetric(horizontal=28, vertical=28),
         opacity=1.0,
-        animate_opacity=_qdot_mkt_ft.Animation(180, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_mkt_ft.Animation(240, _qdot_mkt_ft.AnimationCurve.EASE_OUT),
+        on_click=on_skip,
         content=_qdot_mkt_ft.Column(
-            alignment=_qdot_mkt_ft.MainAxisAlignment.CENTER,
+            expand=True,
+            alignment=_qdot_mkt_ft.MainAxisAlignment.SPACE_BETWEEN,
             horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
-            spacing=18,
             controls=[
-                candles_row,
+                _qdot_mkt_ft.Container(height=16),
+                _qdot_mkt_ft.Column(
+                    alignment=_qdot_mkt_ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
+                    spacing=20,
+                    controls=[
+                        candles_row,
+                        _qdot_mkt_ft.Column(
+                            horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
+                            spacing=8,
+                            controls=[market_title, market_sub],
+                        ),
+                    ],
+                ),
                 _qdot_mkt_ft.Column(
                     horizontal_alignment=_qdot_mkt_ft.CrossAxisAlignment.CENTER,
-                    spacing=6,
-                    controls=[title_text, sub_text],
+                    spacing=10,
+                    controls=[
+                        telemetry_text,
+                        _qdot_mkt_ft.Row(controls=[bar_track]),
+                        skip_hint,
+                    ],
                 ),
-                bar_track,
             ],
         ),
     )
-    return root, candle_widgets, chart_icon, title_text, sub_text, bar_track, bar_fill
+
+    return {
+        "overlay": overlay,
+        "candles": candles,
+        "chart_icon": chart_icon,
+        "market_title": market_title,
+        "market_sub": market_sub,
+        "telemetry_text": telemetry_text,
+        "bar_track": bar_track,
+        "bar_fill": bar_fill,
+    }
 
 
 def _qdot_is_market_launch(args, kwargs, fn_name: str) -> bool:
@@ -1437,6 +1481,17 @@ def _qdot_extract_page(args, kwargs):
     return None
 
 
+def _qdot_mkt_mount_controls(page: _qdot_mkt_ft.Page, target_container: _qdot_mkt_ft.Container, stack: _qdot_mkt_ft.Stack):
+    captured = [c for c in list(page.controls) if c is not stack]
+    if captured:
+        if len(captured) == 1:
+            target_container.content = captured[0]
+        else:
+            target_container.content = _qdot_mkt_ft.Column(expand=True, controls=captured)
+        page.controls.clear()
+        page.controls.append(stack)
+
+
 def _qdot_wrap_market_launcher(orig_fn):
     def _wrapped_market_launcher(*args, **kwargs):
         if not _qdot_is_market_launch(args, kwargs, getattr(orig_fn, "__name__", "")):
@@ -1446,69 +1501,135 @@ def _qdot_wrap_market_launcher(orig_fn):
         if page is None:
             return orig_fn(*args, **kwargs)
 
-        root, candle_widgets, chart_icon, title_text, sub_text, bar_track, bar_fill = _qdot_build_market_overlay()
-        page.bgcolor = "#06080C"
-        page.clean()
-        page.add(root)
+        state = {"skipped": False}
+        main_content_container = _qdot_mkt_ft.Container(expand=True)
+        stack_ref = {"stack": None}
+        ui = {}
+
+        def _finish_overlay():
+            overlay = ui.get("overlay")
+            if overlay is not None:
+                overlay.visible = False
+                stack = stack_ref.get("stack")
+                if stack is not None and overlay in stack.controls:
+                    stack.controls.remove(overlay)
+                if overlay in page.overlay:
+                    page.overlay.remove(overlay)
+            try:
+                page.update()
+            except Exception:
+                pass
+
+        def _on_skip(_e):
+            state["skipped"] = True
+            _finish_overlay()
+
+        ui.update(_qdot_build_market_cinematic_overlay(_on_skip))
+        fullscreen_intro_overlay = ui["overlay"]
+        stack = _qdot_mkt_ft.Stack(
+            expand=True,
+            controls=[main_content_container, fullscreen_intro_overlay],
+        )
+        stack_ref["stack"] = stack
+
+        page.bgcolor = "#04060A"
+        page.controls.clear()
+        page.controls.append(stack)
         page.update()
 
         async def _run_market_intro():
-            # Phase 1: 5 candlestick bars tick dynamically (~0.70s)
-            tick_frames = [
-                [(22, 34, "#00FF88"), (16, 28, "#FF2A5F"), (28, 42, "#00FF88"), (19, 31, "#FF2A5F"), (30, 44, "#00FF88")],
-                [(15, 27, "#FF2A5F"), (29, 43, "#00FF88"), (22, 36, "#FF2A5F"), (34, 48, "#00FF88"), (26, 40, "#FF2A5F")],
-                [(24, 38, "#00FF88"), (20, 32, "#FF2A5F"), (34, 50, "#00FF88"), (28, 42, "#00FF88"), (38, 54, "#00FF88")],
-                [(18, 30, "#FF2A5F"), (26, 40, "#00FF88"), (30, 46, "#00FF88"), (36, 52, "#00FF88"), (44, 60, "#00FF88")],
-            ]
-            for frame in tick_frames:
-                for (_, body, wick), (bh, wh, color) in zip(candle_widgets, frame):
+            try:
+                res = orig_fn(*args, **kwargs)
+                if _qdot_mkt_inspect.isawaitable(res):
+                    await res
+                _qdot_mkt_mount_controls(page, main_content_container, stack)
+                page.update()
+
+                if state["skipped"]:
+                    return
+
+                # Stage 1 (0.0s - 1.1s): 7 candlestick bars surge & pulse dynamically
+                frames = [
+                    [(28, 42, "#00FF88"), (18, 30, "#FF2A5F"), (34, 50, "#00FF88"), (22, 36, "#FF2A5F"), (42, 58, "#00FF88"), (26, 40, "#FF2A5F"), (46, 62, "#00FF88")],
+                    [(16, 28, "#FF2A5F"), (36, 52, "#00FF88"), (24, 38, "#FF2A5F"), (44, 60, "#00FF88"), (30, 46, "#FF2A5F"), (50, 66, "#00FF88"), (34, 48, "#FF2A5F")],
+                    [(32, 46, "#00FF88"), (24, 38, "#FF2A5F"), (40, 56, "#00FF88"), (34, 48, "#00FF88"), (48, 64, "#00FF88"), (38, 52, "#FF2A5F"), (54, 70, "#00FF88")],
+                    [(22, 34, "#FF2A5F"), (34, 48, "#00FF88"), (30, 44, "#00FF88"), (42, 58, "#00FF88"), (52, 68, "#00FF88"), (46, 62, "#00FF88"), (60, 76, "#00FF88")],
+                    [(26, 40, "#00FF88"), (38, 52, "#00FF88"), (34, 48, "#00FF88"), (46, 60, "#00FF88"), (56, 72, "#00FF88"), (52, 68, "#00FF88"), (64, 80, "#00FF88")],
+                ]
+                for frame in frames:
+                    for (_, body, wick), (bh, wh, color) in zip(ui["candles"], frame):
+                        body.height = bh
+                        body.bgcolor = color
+                        body.shadow.color = color
+                        wick.height = wh
+                        wick.bgcolor = color
+                    page.update()
+                    await _qdot_mkt_asyncio.sleep(0.22)
+                    if state["skipped"]:
+                        return
+
+                # Stage 2 (1.1s - 2.3s): Ascending emerald bull-run + icon + QDOT MARKET reveal
+                bull_run = [
+                    (18, 28, "#00FF88"),
+                    (26, 38, "#00FF88"),
+                    (34, 48, "#00FF88"),
+                    (42, 56, "#00FF88"),
+                    (52, 68, "#00FF88"),
+                    (62, 78, "#00FF88"),
+                    (72, 86, "#00FF88"),
+                ]
+                for (_, body, wick), (bh, wh, color) in zip(ui["candles"], bull_run):
                     body.height = bh
                     body.bgcolor = color
                     body.shadow.color = color
                     wick.height = wh
                     wick.bgcolor = color
+                ui["chart_icon"].opacity = 1.0
+                ui["chart_icon"].scale = 1.0
                 page.update()
-                await _qdot_mkt_asyncio.sleep(0.17)
+                await _qdot_mkt_asyncio.sleep(0.40)
+                if state["skipped"]:
+                    return
 
-            # Phase 2: Snap into upward bull-run next to ft.Icons.CANDLESTICK_CHART (~0.40s)
-            bull_run = [
-                (16, 26, "#00FF88"),
-                (24, 36, "#00FF88"),
-                (34, 48, "#00FF88"),
-                (44, 58, "#00FF88"),
-                (56, 70, "#00FF88"),
-            ]
-            for (_, body, wick), (bh, wh, color) in zip(candle_widgets, bull_run):
-                body.height = bh
-                body.bgcolor = color
-                body.shadow.color = color
-                wick.height = wh
-                wick.bgcolor = color
-            chart_icon.opacity = 1.0
-            chart_icon.scale = 1.0
-            page.update()
-            await _qdot_mkt_asyncio.sleep(0.40)
+                ui["market_title"].opacity = 1.0
+                ui["market_title"].scale = 1.0
+                ui["market_sub"].opacity = 1.0
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.80)
+                if state["skipped"]:
+                    return
 
-            # Phase 3: Reveal QDOT MARKET + Mounting 115+ Equities bar (~0.55s)
-            title_text.opacity = 1.0
-            sub_text.opacity = 1.0
-            bar_track.opacity = 1.0
-            page.update()
-            await _qdot_mkt_asyncio.sleep(0.06)
+                # Stage 3 (2.3s - 3.5s): Rapid-fire boot telemetry bar
+                bar_w = max(260, int((getattr(page, "width", None) or 360) - 56))
+                ui["telemetry_text"].opacity = 1.0
+                ui["bar_track"].opacity = 1.0
+                ui["bar_fill"].width = int(bar_w * 0.35)
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.38)
+                if state["skipped"]:
+                    return
 
-            bar_fill.width = 300
-            page.update()
-            await _qdot_mkt_asyncio.sleep(0.49)
+                ui["telemetry_text"].value = "SYNCING STOCHASTIC ENGINE..."
+                ui["bar_fill"].width = int(bar_w * 0.72)
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.38)
+                if state["skipped"]:
+                    return
 
-            # Phase 4: Transition seamlessly into QDotMarket Exchange screen (~0.15s)
-            root.opacity = 0.0
-            page.update()
-            await _qdot_mkt_asyncio.sleep(0.15)
+                ui["telemetry_text"].value = "OPENING ORDER BOOKS..."
+                ui["bar_fill"].width = bar_w
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.24)
+                if state["skipped"]:
+                    return
 
-            page.clean()
-            res = orig_fn(*args, **kwargs)
-            if _qdot_mkt_inspect.isawaitable(res):
-                await res
+                fullscreen_intro_overlay.opacity = 0.0
+                page.update()
+                await _qdot_mkt_asyncio.sleep(0.20)
+            except Exception:
+                pass
+            finally:
+                _finish_overlay()
 
         page.run_task(_run_market_intro)
 

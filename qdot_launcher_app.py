@@ -534,108 +534,118 @@ if __name__ == "__main__":
     ft.run(main)
 
 
-# --- QDOT_LAUNCHER_INTRO_PATCHED ---
+# --- QDOT_LAUNCHER_CINEMATIC_V2 ---
 import asyncio as _qdot_asyncio
 import inspect as _qdot_inspect
 import math as _qdot_math
 import flet as _qdot_ft
 
 
-def _qdot_build_boot_overlay():
-    cyan_dot = _qdot_ft.Container(
+def _qdot_build_launcher_cinematic_overlay(on_skip):
+    shockwave_ring = _qdot_ft.Container(
+        width=26,
+        height=26,
+        bgcolor="transparent",
+        border=_qdot_ft.Border.all(2, "#00E5FF"),
+        border_radius=_qdot_ft.BorderRadius.all(200),
+        scale=0.3,
+        opacity=0.0,
+        animate_scale=_qdot_ft.Animation(750, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_ft.Animation(750, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    cyan_core = _qdot_ft.Container(
         width=18,
         height=18,
         bgcolor="#00E5FF",
-        border_radius=_qdot_ft.BorderRadius.all(9),
-        scale=0.6,
+        border_radius=_qdot_ft.BorderRadius.all(200),
+        scale=0.1,
         opacity=0.0,
         shadow=_qdot_ft.BoxShadow(
             spread_radius=4,
-            blur_radius=22,
+            blur_radius=26,
             color="#00E5FF",
         ),
-        animate_scale=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
-        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
+        animate_opacity=_qdot_ft.Animation(320, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
     emerald_ring = _qdot_ft.Container(
-        width=84,
-        height=84,
+        width=92,
+        height=92,
         bgcolor="transparent",
         border=_qdot_ft.Border.all(4, "#00FF88"),
-        border_radius=_qdot_ft.BorderRadius.all(42),
-        scale=1.55,
+        border_radius=_qdot_ft.BorderRadius.all(200),
+        scale=1.65,
         opacity=0.0,
         shadow=_qdot_ft.BoxShadow(
-            spread_radius=1,
-            blur_radius=18,
+            spread_radius=2,
+            blur_radius=22,
             color="#00FF88",
         ),
-        animate_scale=_qdot_ft.Animation(320, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
-        animate_opacity=_qdot_ft.Animation(240, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_ft.Animation(480, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
+        animate_opacity=_qdot_ft.Animation(340, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
     q_slash = _qdot_ft.Container(
-        width=36,
+        width=40,
         height=5,
         bgcolor="#00FF88",
         border_radius=_qdot_ft.BorderRadius.all(3),
         rotate=_qdot_ft.Rotate(angle=_qdot_math.radians(45)),
-        offset=_qdot_ft.Offset(0.55, 0.55),
-        scale=0.2,
+        offset=_qdot_ft.Offset(0.58, 0.58),
+        scale=0.1,
         opacity=0.0,
         shadow=_qdot_ft.BoxShadow(
             spread_radius=1,
-            blur_radius=12,
+            blur_radius=14,
             color="#00FF88",
         ),
-        animate_scale=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
-        animate_opacity=_qdot_ft.Animation(200, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_ft.Animation(380, _qdot_ft.AnimationCurve.EASE_OUT_BACK),
+        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
     emblem_stack = _qdot_ft.Stack(
-        width=116,
-        height=116,
+        width=150,
+        height=150,
         controls=[
-            _qdot_ft.Container(
-                width=116,
-                height=116,
-                alignment=_qdot_ft.Alignment(0, 0),
-                content=emerald_ring,
-            ),
-            _qdot_ft.Container(
-                width=116,
-                height=116,
-                alignment=_qdot_ft.Alignment(0, 0),
-                content=cyan_dot,
-            ),
-            _qdot_ft.Container(
-                width=116,
-                height=116,
-                alignment=_qdot_ft.Alignment(0, 0),
-                content=q_slash,
-            ),
+            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=shockwave_ring),
+            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=emerald_ring),
+            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=cyan_core),
+            _qdot_ft.Container(width=150, height=150, alignment=_qdot_ft.Alignment(0, 0), content=q_slash),
         ],
     )
 
-    title_text = _qdot_ft.Text(
+    brand_title = _qdot_ft.Text(
         "QDOT GAMES",
         size=28,
-        weight=_qdot_ft.FontWeight.W_800,
-        color="#F8FAFC",
-        style=_qdot_ft.TextStyle(letter_spacing=6),
+        weight=_qdot_ft.FontWeight.BOLD,
+        color="#F1F5F9",
+        style=_qdot_ft.TextStyle(letter_spacing=10),
         opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(280, _qdot_ft.AnimationCurve.EASE_OUT),
+        scale=0.92,
+        animate_opacity=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_scale=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
-    subtitle_text = _qdot_ft.Text(
-        "CONSOLE OS // MOUNTING REGISTRY",
+    brand_sub = _qdot_ft.Text(
+        "INTERACTIVE ENTERTAINMENT",
         size=11,
         weight=_qdot_ft.FontWeight.W_600,
         color="#00E5FF",
+        style=_qdot_ft.TextStyle(letter_spacing=4),
+        opacity=0.0,
+        animate_opacity=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
+    )
+
+    telemetry_status = _qdot_ft.Text(
+        "BOOTING QDOT CONSOLE OS...",
+        size=11,
+        weight=_qdot_ft.FontWeight.W_600,
+        color="#94A3B8",
         style=_qdot_ft.TextStyle(letter_spacing=2),
         opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_ft.Animation(200, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
     bar_fill = _qdot_ft.Container(
@@ -645,99 +655,220 @@ def _qdot_build_boot_overlay():
         border_radius=_qdot_ft.BorderRadius.all(2),
         shadow=_qdot_ft.BoxShadow(
             spread_radius=0,
-            blur_radius=10,
+            blur_radius=12,
             color="#00FF88",
         ),
-        animate=_qdot_ft.Animation(680, _qdot_ft.AnimationCurve.EASE_IN_OUT),
+        animate=_qdot_ft.Animation(420, _qdot_ft.AnimationCurve.EASE_OUT),
     )
 
     bar_track = _qdot_ft.Container(
-        width=280,
+        expand=True,
         height=4,
         bgcolor="#111827",
         border_radius=_qdot_ft.BorderRadius.all(2),
         alignment=_qdot_ft.Alignment(-1, 0),
         opacity=0.0,
-        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_ft.Animation(240, _qdot_ft.AnimationCurve.EASE_OUT),
         content=bar_fill,
     )
 
-    root = _qdot_ft.Container(
+    skip_hint = _qdot_ft.Text(
+        "TAP TO SKIP",
+        size=10,
+        color="#475569",
+        style=_qdot_ft.TextStyle(letter_spacing=2),
+    )
+
+    overlay = _qdot_ft.Container(
         expand=True,
-        bgcolor="#06080C",
-        alignment=_qdot_ft.Alignment(0, 0),
+        left=0,
+        top=0,
+        right=0,
+        bottom=0,
+        bgcolor="#04060A",
+        padding=_qdot_ft.Padding.symmetric(horizontal=32, vertical=28),
         opacity=1.0,
-        animate_opacity=_qdot_ft.Animation(220, _qdot_ft.AnimationCurve.EASE_OUT),
+        animate_opacity=_qdot_ft.Animation(260, _qdot_ft.AnimationCurve.EASE_OUT),
+        on_click=on_skip,
         content=_qdot_ft.Column(
-            alignment=_qdot_ft.MainAxisAlignment.CENTER,
+            expand=True,
+            alignment=_qdot_ft.MainAxisAlignment.SPACE_BETWEEN,
             horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
-            spacing=18,
             controls=[
-                emblem_stack,
+                _qdot_ft.Container(height=16),
+                _qdot_ft.Column(
+                    alignment=_qdot_ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
+                    spacing=20,
+                    controls=[
+                        emblem_stack,
+                        _qdot_ft.Column(
+                            horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
+                            spacing=8,
+                            controls=[brand_title, brand_sub],
+                        ),
+                    ],
+                ),
                 _qdot_ft.Column(
                     horizontal_alignment=_qdot_ft.CrossAxisAlignment.CENTER,
-                    spacing=6,
-                    controls=[title_text, subtitle_text],
+                    spacing=10,
+                    controls=[
+                        telemetry_status,
+                        _qdot_ft.Row(controls=[bar_track]),
+                        skip_hint,
+                    ],
                 ),
-                bar_track,
             ],
         ),
     )
 
-    return root, cyan_dot, emerald_ring, q_slash, title_text, subtitle_text, bar_track, bar_fill
+    return {
+        "overlay": overlay,
+        "shockwave_ring": shockwave_ring,
+        "cyan_core": cyan_core,
+        "emerald_ring": emerald_ring,
+        "q_slash": q_slash,
+        "brand_title": brand_title,
+        "brand_sub": brand_sub,
+        "telemetry_status": telemetry_status,
+        "bar_track": bar_track,
+        "bar_fill": bar_fill,
+    }
+
+
+def _qdot_mount_controls_into_container(page: _qdot_ft.Page, target_container: _qdot_ft.Container, stack: _qdot_ft.Stack):
+    captured = [c for c in list(page.controls) if c is not stack]
+    if captured:
+        if len(captured) == 1:
+            target_container.content = captured[0]
+        else:
+            target_container.content = _qdot_ft.Column(expand=True, controls=captured)
+        page.controls.clear()
+        page.controls.append(stack)
 
 
 def _qdot_wrap_launcher_entry(orig_entry):
     def _wrapped_entry(page: _qdot_ft.Page, *args, **kwargs):
-        root, cyan_dot, emerald_ring, q_slash, title_text, subtitle_text, bar_track, bar_fill = _qdot_build_boot_overlay()
-        page.bgcolor = "#06080C"
-        page.clean()
-        page.add(root)
+        state = {"skipped": False}
+        main_content_container = _qdot_ft.Container(expand=True)
+        stack_ref = {"stack": None}
+        ui = {}
+
+        def _finish_overlay():
+            overlay = ui.get("overlay")
+            if overlay is not None:
+                overlay.visible = False
+                stack = stack_ref.get("stack")
+                if stack is not None and overlay in stack.controls:
+                    stack.controls.remove(overlay)
+                if overlay in page.overlay:
+                    page.overlay.remove(overlay)
+            try:
+                page.update()
+            except Exception:
+                pass
+
+        def _on_skip(_e):
+            state["skipped"] = True
+            _finish_overlay()
+
+        ui.update(_qdot_build_launcher_cinematic_overlay(_on_skip))
+        fullscreen_intro_overlay = ui["overlay"]
+        stack = _qdot_ft.Stack(
+            expand=True,
+            controls=[main_content_container, fullscreen_intro_overlay],
+        )
+        stack_ref["stack"] = stack
+
+        page.bgcolor = "#04060A"
+        page.controls.clear()
+        page.controls.append(stack)
         page.update()
 
         async def _run_boot_sequence():
-            # Phase 1: Glowing cyan dot pulses in center (~0.50s)
-            cyan_dot.opacity = 1.0
-            cyan_dot.scale = 1.25
-            page.update()
-            await _qdot_asyncio.sleep(0.26)
+            try:
+                res = orig_entry(page, *args, **kwargs)
+                if _qdot_inspect.isawaitable(res):
+                    await res
+                _qdot_mount_controls_into_container(page, main_content_container, stack)
+                page.update()
 
-            cyan_dot.scale = 0.92
-            page.update()
-            await _qdot_asyncio.sleep(0.24)
+                if state["skipped"]:
+                    return
 
-            # Phase 2: Emerald ring + diagonal slash lock into geometric Q (~0.55s)
-            cyan_dot.scale = 1.05
-            emerald_ring.opacity = 1.0
-            emerald_ring.scale = 1.0
-            page.update()
-            await _qdot_asyncio.sleep(0.24)
+                # Stage 1 (0.0s - 1.0s): Pinpoint cyan core spark + expanding shockwave ring
+                ui["cyan_core"].opacity = 1.0
+                ui["cyan_core"].scale = 1.15
+                ui["shockwave_ring"].opacity = 0.85
+                ui["shockwave_ring"].scale = 4.6
+                page.update()
+                await _qdot_asyncio.sleep(0.55)
+                if state["skipped"]:
+                    return
 
-            q_slash.opacity = 1.0
-            q_slash.scale = 1.0
-            page.update()
-            await _qdot_asyncio.sleep(0.31)
+                ui["shockwave_ring"].opacity = 0.0
+                ui["cyan_core"].scale = 0.95
+                page.update()
+                await _qdot_asyncio.sleep(0.45)
+                if state["skipped"]:
+                    return
 
-            # Phase 3: QDOT GAMES + CONSOLE OS // MOUNTING REGISTRY + progress bar (~0.75s)
-            title_text.opacity = 1.0
-            subtitle_text.opacity = 1.0
-            bar_track.opacity = 1.0
-            page.update()
-            await _qdot_asyncio.sleep(0.08)
+                # Stage 2 (1.0s - 2.4s): Emerald reactor ring + slash lock + QDOT GAMES reveal
+                ui["cyan_core"].scale = 1.05
+                ui["emerald_ring"].opacity = 1.0
+                ui["emerald_ring"].scale = 1.0
+                page.update()
+                await _qdot_asyncio.sleep(0.35)
+                if state["skipped"]:
+                    return
 
-            bar_fill.width = 280
-            page.update()
-            await _qdot_asyncio.sleep(0.67)
+                ui["q_slash"].opacity = 1.0
+                ui["q_slash"].scale = 1.0
+                page.update()
+                await _qdot_asyncio.sleep(0.35)
+                if state["skipped"]:
+                    return
 
-            # Phase 4: Fade out & transition into existing Hub (~0.20s)
-            root.opacity = 0.0
-            page.update()
-            await _qdot_asyncio.sleep(0.20)
+                ui["brand_title"].opacity = 1.0
+                ui["brand_title"].scale = 1.0
+                ui["brand_sub"].opacity = 1.0
+                page.update()
+                await _qdot_asyncio.sleep(0.70)
+                if state["skipped"]:
+                    return
 
-            page.clean()
-            res = orig_entry(page, *args, **kwargs)
-            if _qdot_inspect.isawaitable(res):
-                await res
+                # Stage 3 (2.4s - 3.8s): Neon telemetry progress bar + status cycle
+                bar_w = max(260, int((getattr(page, "width", None) or 360) - 64))
+                ui["telemetry_status"].opacity = 1.0
+                ui["bar_track"].opacity = 1.0
+                ui["bar_fill"].width = int(bar_w * 0.34)
+                page.update()
+                await _qdot_asyncio.sleep(0.45)
+                if state["skipped"]:
+                    return
+
+                ui["telemetry_status"].value = "VERIFYING CARTRIDGE REGISTRY..."
+                ui["bar_fill"].width = int(bar_w * 0.76)
+                page.update()
+                await _qdot_asyncio.sleep(0.50)
+                if state["skipped"]:
+                    return
+
+                ui["telemetry_status"].value = "SYSTEM READY"
+                ui["telemetry_status"].color = "#00FF88"
+                ui["bar_fill"].width = bar_w
+                page.update()
+                await _qdot_asyncio.sleep(0.25)
+                if state["skipped"]:
+                    return
+
+                fullscreen_intro_overlay.opacity = 0.0
+                page.update()
+                await _qdot_asyncio.sleep(0.20)
+            except Exception:
+                pass
+            finally:
+                _finish_overlay()
 
         page.run_task(_run_boot_sequence)
 
