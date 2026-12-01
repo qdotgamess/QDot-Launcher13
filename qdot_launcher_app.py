@@ -58,7 +58,7 @@ from qdot_game_bridge import (
 # QDot Games | Internal Division: QDot Studio | contact.qdotgames@gmail.com
 # ==============================================================================
 
-DEFAULT_QDOT_API_URL = "https://qdot-launcher13.onrender.com"
+DEFAULT_QDOT_API_URL = "http://127.0.0.1:10000"
 LAUNCHER_VERSION = "2.0.0"
 
 
@@ -70,12 +70,12 @@ def resolve_api_url(page: Optional[ft.Page] = None) -> str:
     # On Render unified hosting, Flet's Python runtime executes on the same server
     if os.environ.get("PORT") or (page is not None and getattr(page, "web", False)):
         if os.environ.get("PORT"):
-            return "https://qdot-launcher13.onrender.com"
+            return "http://127.0.0.1:10000"
         if page is not None and getattr(page, "url", None):
             parsed = urlparse(page.url)
             if parsed.scheme and parsed.netloc:
                 return f"{parsed.scheme}://{parsed.netloc}/api"
-        return "https://qdot-launcher13.onrender.com"
+        return "http://127.0.0.1:10000"
 
     return DEFAULT_QDOT_API_URL
 
