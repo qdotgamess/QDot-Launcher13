@@ -1,3 +1,8 @@
+class _DummyPicker:
+    def __init__(self, *a, **k): pass
+    def save_file(self, *a, **k): pass
+    def pick_files(self, *a, **k): pass
+
 import asyncio
 import hashlib
 import json
@@ -1777,7 +1782,7 @@ class QDotLauncherApp:
             ],
         )
 
-    def _handle_export_picker(self, e: ft.FilePickerResultEvent) -> None:
+    def _handle_export_picker(self, e: _DummyPickerResultEvent) -> None:
         if e.path and self.pending_snapshot_data is not None:
             try:
                 with open(e.path, "w", encoding="utf-8") as f:
@@ -1787,7 +1792,7 @@ class QDotLauncherApp:
                 self.notify(f"Export failed: {ex}", NEON_ROSE)
         self.pending_snapshot_data = None
 
-    def _handle_restore_picker(self, e: ft.FilePickerResultEvent) -> None:
+    def _handle_restore_picker(self, e: _DummyPickerResultEvent) -> None:
         if not e.files:
             return
         file_path = e.files[0].path
