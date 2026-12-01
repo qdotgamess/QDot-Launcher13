@@ -750,7 +750,7 @@ class QDotLauncherApp:
             self.notify(f"{game['title']} is currently {st}.", NEON_AMBER)
             return
 
-        if game["id"] == "QDotMarket":
+        if "qdotmarket" in (game.get("id", "") + game.get("title", "")).lower():
             self.in_game = True
             self.page.run_task(self._update_presence, f"Playing {game['title']}")
             bridge = QDotMarketBridge(
@@ -906,7 +906,7 @@ class QDotLauncherApp:
         bottom_bar = ft.Container(
             bgcolor=BG_SURFACE,
             border=ft.Border.only(top=ft.BorderSide(1, BORDER_SUBTLE)),
-            padding=ft.Padding.symmetric(horizontal=6, vertical=4),
+            padding=ft.Padding.only(left=6, right=6, top=6, bottom=28),
             content=ft.Row(spacing=2, controls=bottom_items),
         )
 
