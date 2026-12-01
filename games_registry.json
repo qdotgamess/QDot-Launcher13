@@ -1,0 +1,61 @@
+{
+  "registry_version": 1,
+  "platform": "QDot Launcher",
+  "studio": "QDot Games",
+  "games": [
+    {
+      "id": "qdot_market",
+      "title": "QDotMarket",
+      "subtitle": "Quant Equity & Litigation Sim",
+      "genre": "Simulation / Strategy",
+      "version": "v1.2",
+      "folder": "games/QDotMarket",
+      "entry_module": "qdot_game_bridge",
+      "entry_function": "build_game_view",
+      "installed": true,
+      "icon": "CANDLESTICK_CHART",
+      "accent": "#00FF88",
+      "required_files": [
+        "games/QDotMarket/engine/core/market_data.py",
+        "games/QDotMarket/engine/math/math_engine.py"
+      ],
+      "status_label": "INSTALLED"
+    },
+    {
+      "id": "shadow_syndicate",
+      "title": "Shadow Syndicate",
+      "subtitle": "Tactical Heist & Underground Ops",
+      "genre": "Stealth / RPG",
+      "version": "v0.9-DEV",
+      "folder": "games/ShadowSyndicate",
+      "entry_module": null,
+      "entry_function": null,
+      "installed": false,
+      "icon": "VISIBILITY_OFF",
+      "accent": "#00E5FF",
+      "required_files": [],
+      "status_label": "READY FOR DEPLOYMENT"
+    },
+    {
+      "id": "expansion_slot_3",
+      "title": "Expansion Slot #3",
+      "subtitle": "Drop a folder into games/ and add an entry here",
+      "genre": "Open Slot",
+      "version": "-",
+      "folder": "games/YourGameFolder",
+      "entry_module": null,
+      "entry_function": null,
+      "installed": false,
+      "icon": "ADD_BOX",
+      "accent": "#7B8CA0",
+      "required_files": [],
+      "status_label": "OPEN SLOT",
+      "how_to_plug_in": [
+        "1. Copy your game folder into games/",
+        "2. Write a bridge module exposing build_game_view(page, on_exit=None)",
+        "3. Add an entry to this file with entry_module set to the bridge name",
+        "4. Set installed to true and run GitHub Actions to build the APK"
+      ]
+    }
+  ]
+}
