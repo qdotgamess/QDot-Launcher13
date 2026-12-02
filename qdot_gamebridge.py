@@ -1,610 +1,131 @@
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import types
-from typing import Any, Callable, Dict, List, Optional
-
+import math, os, sys, time
 import flet as ft
 
+for a, b in [("ElevatedButton","Button"),("FilledButton","Button"),("OutlinedButton","Button"),("TextButton","Button")]:
+    if not hasattr(ft, a): setattr(ft, a, getattr(ft, b))
+for a, b in [("border","Border"),("alignment","Alignment"),("padding","Padding")]:
+    if not hasattr(ft, a) and hasattr(ft, b): setattr(ft, a, getattr(ft, b))
 
-# ==============================================================================
-# FLET 1.1.4 UNIVERSAL COMPATIBILITY SHIELD
-# ==============================================================================
-def _apply_flet_compat_shield() -> None:
-    if hasattr(ft, "Button"):
-        for legacy_btn in ("ElevatedButton", "FilledButton", "OutlinedButton", "TextButton"):
-            if not hasattr(ft, legacy_btn):
-                setattr(ft, legacy_btn, ft.Button)
+GAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "games", "QDotMarket")
+if GAME_DIR not in sys.path: sys.path.insert(0, GAME_DIR)
+from engine.core import market_data
+from engine.math import math_engine
 
-    if not hasattr(ft, "border") and hasattr(ft, "Border"):
-        ft.border = ft.Border
-    if not hasattr(ft, "alignment") and hasattr(ft, "Alignment"):
-        ft.alignment = ft.Alignment
-    if not hasattr(ft, "padding") and hasattr(ft, "Padding"):
-        ft.padding = ft.Padding
-    if not hasattr(ft, "margin") and hasattr(ft, "Margin"):
-        ft.margin = ft.Margin
-
-    if not hasattr(ft.Page, "open"):
-        def _page_open(self: ft.Page, ctrl: Any) -> None:
-            if hasattr(self, "show_dialog"):
-                self.show_dialog(ctrl)
-            else:
-                setattr(self, "dialog", ctrl)
-                ctrl.open = True
-                self.update()
-
-        ft.Page.open = _page_open  # type: ignore[attr-defined]
-
-    if not hasattr(ft.Page, "close"):
-        def _page_close(self: ft.Page, ctrl: Any = None) -> None:
-            if hasattr(self, "pop_dialog"):
-                self.pop_dialog()
-            elif ctrl is not None:
-                ctrl.open = False
-                self.update()
-
-        ft.Page.close = _page_close  # type: ignore[attr-defined]
-
-
-_apply_flet_compat_shield()
-
-
-class _DummyPicker(ft.Container):
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(visible=False)
-        self.on_result: Optional[Callable[[Any], None]] = None
-
-    def pick_files(self, *args: Any, **kwargs: Any) -> None:
-        pass
-
-    def save_file(self, *args: Any, **kwargs: Any) -> None:
-        pass
-
-
-# ==============================================================================
-# ANDROID-SAFE RICH MOCK (MUST RUN BEFORE IMPORTING market_data.py)
-# ==============================================================================
-def _install_rich_mock() -> None:
-    if "rich" in sys.modules:
-        return
-
-    class _DummyRichObj:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        def __call__(self, *args: Any, **kwargs: Any) -> "_DummyRichObj":
-            return self
-
-        def __getattr__(self, name: str) -> Any:
-            return _DummyRichObj()
-
-        def __enter__(self) -> "_DummyRichObj":
-            return self
-
-        def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-            return None
-
-        def print(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        def add_row(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        def add_column(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-    rich_mod = types.ModuleType("rich")
-    rich_mod.print = lambda *a, **k: None
-    rich_mod.box = _DummyRichObj()
-
-    submodules = [
-        "rich.console",
-        "rich.table",
-        "rich.panel",
-        "rich.text",
-        "rich.layout",
-        "rich.live",
-        "rich.progress",
-        "rich.align",
-        "rich.box",
-        "rich.prompt",
-        "rich.columns",
-        "rich.rule",
-    ]
-    sys.modules["rich"] = rich_mod
-    for sub in submodules:
-        mod = types.ModuleType(sub)
-        for attr in (
-            "Console",
-            "Table",
-            "Panel",
-            "Text",
-            "Layout",
-            "Live",
-            "Progress",
-            "Align",
-            "Prompt",
-            "Columns",
-            "Rule",
-            "ROUNDED",
-            "DOUBLE",
-            "SIMPLE",
-            "MINIMAL",
-        ):
-            setattr(mod, attr, _DummyRichObj)
-        sys.modules[sub] = mod
-
-
-_install_rich_mock()
-
-try:
-    from games.QDotMarket.engine.core import market_data as _market_data
-except Exception:
-    _market_data = None
-
-try:
-    from games.QDotMarket.engine.math import math_engine as _math_engine
-except Exception:
-    _math_engine = None
-
-
-# ==============================================================================
-# CONSOLE THEME CONSTANTS (OBSIDIAN + NEON EMERALD / CYAN)
-# ==============================================================================
-BG_OBSIDIAN = "#06080C"
-BG_SURFACE = "#0D1117"
-BG_CARD = "#111622"
-BG_ELEVATED = "#161D2E"
-NEON_EMERALD = "#00FF88"
-NEON_CYAN = "#00E5FF"
-NEON_AMBER = "#FFB300"
-NEON_ROSE = "#FF4D6D"
-TEXT_PRIMARY = "#F0F4F8"
-TEXT_MUTED = "#8B98A9"
-BORDER_SUBTLE = "#1E293B"
-
-
-def get_storage_dir() -> str:
-    base = os.environ.get("FLET_APP_STORAGE_DATA") or tempfile.gettempdir()
-    path = os.path.join(base, "qdot_cloud_cache")
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
+BG_OBSIDIAN, BG_SURFACE, BG_CARD, BG_ELEVATED = "#080B10", "#0F141D", "#141B26", "#1B2433"
+NEON_EMERALD, NEON_CYAN, NEON_AMBER, NEON_ROSE = "#00FF88", "#00E5FF", "#FFB020", "#FF3B6B"
+TEXT_PRIMARY, TEXT_MUTED, BORDER_SUBTLE = "#F0F4F8", "#7B8CA0", "#232F42"
 class QDotMarketBridge:
-    """
-    Mobile-first (360px+ zero overflow), Android-safe QDotMarket Bridge
-    with automatic cloud-save sync.
-    """
+    def __init__(self, page, friend_id, on_exit, on_cloud_save=None, on_cloud_load=None):
+        self.page, self.friend_id, self.on_exit, self.on_cloud_save, self.on_cloud_load = page, friend_id, on_exit, on_cloud_save, on_cloud_load
+        self.sub_tab, self.search_q, self.sector_filter, self.page_idx, self.per_page, self.active_case = "market", "", "ALL", 0, 12, None
+        stocks = market_data.generate_market()
+        for s in stocks: s.setdefault("prev_price", s["price"])
+        self.state = {"cash": 10000.0, "debt": 0.0, "day": 1, "lawyer_tier": 1, "portfolio": {}, "skip_unlock_ts": 0.0, "stocks": stocks, "headline": "100+ equities live."}
+        self.root = ft.Container(expand=True, bgcolor=BG_OBSIDIAN)
+        if self.on_cloud_load: self.page.run_task(self._load_cloud)
 
-    def __init__(
-        self,
-        page: ft.Page,
-        friend_id: str,
-        on_exit: Callable[[], None],
-        on_cloud_save: Optional[Callable[[str, Dict[str, Any], float, int], Any]] = None,
-        on_cloud_load: Optional[Callable[[str], Any]] = None,
-    ) -> None:
-        self.page = page
-        self.friend_id = friend_id
-        self.on_exit = on_exit
-        self.on_cloud_save = on_cloud_save
-        self.on_cloud_load = on_cloud_load
-
-        self.game_id = "QDotMarket"
-        self.local_save_path = os.path.join(
-            get_storage_dir(), f"{self.friend_id}_{self.game_id}_save.json"
-        )
-
-        self.day = 1
-        self.cash = 10000.0
-        self.holdings: Dict[str, int] = {}
-        self.avg_cost: Dict[str, float] = {}
-        self.assets: Dict[str, Dict[str, Any]] = self._init_assets()
-        self.news_feed: List[str] = ["Market floor open. All terminals calibrated."]
-
-        self.cash_text = ft.Text(size=16, weight=ft.FontWeight.BOLD, color=NEON_EMERALD)
-        self.net_worth_text = ft.Text(size=16, weight=ft.FontWeight.BOLD, color=NEON_CYAN)
-        self.day_text = ft.Text(size=14, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY)
-        self.sync_badge = ft.Text("LOCAL", size=10, color=NEON_CYAN, weight=ft.FontWeight.W_600)
-        self.market_list = ft.Column(spacing=8)
-        self.news_text = ft.Text(size=11, color=TEXT_MUTED, max_lines=2)
-
-    def _init_assets(self) -> Dict[str, Dict[str, Any]]:
-        if _market_data and hasattr(_market_data, "INITIAL_ASSETS"):
-            try:
-                raw = getattr(_market_data, "INITIAL_ASSETS")
-                if isinstance(raw, dict) and raw:
-                    parsed: Dict[str, Dict[str, Any]] = {}
-                    for sym, info in raw.items():
-                        parsed[str(sym)] = {
-                            "name": str(info.get("name", sym)),
-                            "price": float(info.get("price", 100.0)),
-                            "volatility": float(info.get("volatility", 0.04)),
-                            "prev_price": float(info.get("price", 100.0)),
-                        }
-                    return parsed
-            except Exception:
-                pass
-
-        return {
-            "QDOT": {"name": "QDot Core Systems", "price": 142.50, "prev_price": 142.50, "volatility": 0.045},
-            "OBSD": {"name": "Obsidian Compute", "price": 88.20, "prev_price": 88.20, "volatility": 0.055},
-            "NEON": {"name": "Neon Grid Energy", "price": 64.10, "prev_price": 64.10, "volatility": 0.035},
-            "CYBR": {"name": "Cybernetic Freight", "price": 215.00, "prev_price": 215.00, "volatility": 0.060},
-        }
-
-    def _compute_net_worth(self) -> float:
-        equity_val = sum(
-            self.holdings.get(sym, 0) * data["price"]
-            for sym, data in self.assets.items()
-        )
-        return round(self.cash + equity_val, 2)
-
-    def _export_state(self) -> Dict[str, Any]:
-        return {
-            "day": self.day,
-            "cash": round(self.cash, 2),
-            "holdings": self.holdings,
-            "avg_cost": self.avg_cost,
-            "prices": {k: round(v["price"], 2) for k, v in self.assets.items()},
-        }
-
-    def _apply_state(self, state: Dict[str, Any]) -> None:
-        if not state:
-            return
-        self.day = int(state.get("day", self.day))
-        self.cash = float(state.get("cash", self.cash))
-        self.holdings = {str(k): int(v) for k, v in (state.get("holdings") or {}).items()}
-        self.avg_cost = {str(k): float(v) for k, v in (state.get("avg_cost") or {}).items()}
-        prices = state.get("prices") or {}
-        for sym, p in prices.items():
-            if sym in self.assets:
-                self.assets[sym]["prev_price"] = self.assets[sym]["price"]
-                self.assets[sym]["price"] = float(p)
-
-    def _save_local(self) -> None:
+    async def _load_cloud(self):
         try:
-            with open(self.local_save_path, "w", encoding="utf-8") as f:
-                json.dump(self._export_state(), f)
-        except Exception:
-            pass
+            saved = await self.on_cloud_load("qdot_market")
+            if isinstance(saved, dict) and "stocks" in saved: self.state = saved; self._refresh_ui()
+        except Exception: pass
 
-    def _load_local(self) -> bool:
-        try:
-            if os.path.exists(self.local_save_path):
-                with open(self.local_save_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                self._apply_state(data)
-                return True
-        except Exception:
-            pass
-        return False
-
-    async def initialize_save_state(self) -> None:
-        loaded_cloud = False
-        if self.on_cloud_load:
-            try:
-                cloud_data = await self.on_cloud_load(self.game_id)
-                if cloud_data:
-                    self._apply_state(cloud_data)
-                    self._save_local()
-                    loaded_cloud = True
-                    self.sync_badge.value = "CLOUD SYNCED"
-                    self.sync_badge.color = NEON_EMERALD
-            except Exception:
-                loaded_cloud = False
-
-        if not loaded_cloud:
-            if self._load_local():
-                self.sync_badge.value = "OFFLINE CACHE"
-                self.sync_badge.color = NEON_AMBER
-            else:
-                self.sync_badge.value = "NEW SESSION"
-                self.sync_badge.color = NEON_CYAN
-
-        self._refresh_ui()
-
-    async def _sync_cloud(self, xp_delta: int = 0) -> None:
-        self._save_local()
+    def _sync_cloud(self):
         if self.on_cloud_save:
-            self.sync_badge.value = "SYNCING..."
-            self.sync_badge.color = NEON_CYAN
-            self.page.update()
-            ok = await self.on_cloud_save(
-                self.game_id, self._export_state(), self._compute_net_worth(), xp_delta
-            )
-            if ok:
-                self.sync_badge.value = "CLOUD SYNCED"
-                self.sync_badge.color = NEON_EMERALD
-            else:
-                self.sync_badge.value = "OFFLINE SAVED"
-                self.sync_badge.color = NEON_AMBER
-            self.page.update()
+            try: self.page.run_task(self.on_cloud_save, "qdot_market", self.state)
+            except Exception: pass
 
-    def _step_market_prices(self, days: int) -> None:
-        import random
-
-        for _ in range(days):
-            self.day += 1
-            for sym, info in self.assets.items():
-                info["prev_price"] = info["price"]
-                vol = info.get("volatility", 0.04)
-                if _math_engine and hasattr(_math_engine, "step_price"):
-                    try:
-                        info["price"] = max(
-                            1.0, round(float(_math_engine.step_price(info["price"], vol)), 2)
-                        )
-                        continue
-                    except Exception:
-                        pass
-                pct = random.uniform(-vol, vol * 1.05)
-                info["price"] = max(1.0, round(info["price"] * (1.0 + pct), 2))
-
-        self.news_feed.insert(0, f"Day {self.day}: Session ticks settled across all exchanges.")
-        self.news_feed = self.news_feed[:5]
-
-    def _skip_days(self, days: int) -> None:
-        self._step_market_prices(days)
-        self._refresh_ui()
-        self.page.run_task(self._sync_cloud, days * 15)
-
-    def _trade(self, sym: str, qty: int) -> None:
-        price = self.assets[sym]["price"]
+    def _toast(self, msg):
+        self.state["headline"] = msg
+        try:
+            sb = ft.SnackBar(content=ft.Text(msg, color=TEXT_PRIMARY), bgcolor=BG_ELEVATED)
+            if hasattr(self.page, "show_dialog"): self.page.show_dialog(sb)
+            else: self.page.overlay.append(sb); sb.open = True; self.page.update()
+        except Exception: pass
+    def _trade(self, ticker, qty):
+        st = next((s for s in self.state["stocks"] if s["ticker"] == ticker), None)
+        if not st: return
+        price, port = float(st["price"]), self.state["portfolio"]
         if qty > 0:
-            cost = price * qty
-            if self.cash >= cost:
-                prev_qty = self.holdings.get(sym, 0)
-                prev_cost = self.avg_cost.get(sym, price) * prev_qty
-                new_qty = prev_qty + qty
-                self.cash = round(self.cash - cost, 2)
-                self.holdings[sym] = new_qty
-                self.avg_cost[sym] = round((prev_cost + cost) / new_qty, 2)
-                self.news_feed.insert(0, f"Bought {qty} {sym} at ${price:.2f}")
-                self._refresh_ui()
-                self.page.run_task(self._sync_cloud, 10)
-        elif qty < 0:
-            sell_qty = abs(qty)
-            owned = self.holdings.get(sym, 0)
-            if owned >= sell_qty:
-                self.cash = round(self.cash + price * sell_qty, 2)
-                self.holdings[sym] = owned - sell_qty
-                if self.holdings[sym] == 0:
-                    self.holdings.pop(sym, None)
-                    self.avg_cost.pop(sym, None)
-                self.news_feed.insert(0, f"Sold {sell_qty} {sym} at ${price:.2f}")
-                self._refresh_ui()
-                self.page.run_task(self._sync_cloud, 10)
+            if self.state["cash"] < price * qty: return self._toast("Low cash!")
+            self.state["cash"] -= price * qty
+            cur = port.get(ticker, {"qty": 0, "avg": 0.0})
+            cur["avg"] = ((cur["qty"] * cur["avg"]) + price * qty) / (cur["qty"] + qty)
+            cur["qty"] += qty; port[ticker] = cur; self._toast(f"Bought {qty} {ticker}")
+        else:
+            cur = port.get(ticker)
+            if not cur or cur["qty"] < abs(qty): return self._toast("No shares!")
+            self.state["cash"] += price * abs(qty); cur["qty"] -= abs(qty)
+            if cur["qty"] <= 0: del port[ticker]
+            self._toast(f"Sold {abs(qty)} {ticker}")
+        self._sync_cloud(); self._refresh_ui()
 
-    def _refresh_ui(self) -> None:
-        self.cash_text.value = f"${self.cash:,.2f}"
-        self.net_worth_text.value = f"${self._compute_net_worth():,.2f}"
-        self.day_text.value = f"DAY {self.day}"
-        self.news_text.value = self.news_feed[0] if self.news_feed else ""
+    def _skip_days(self, days):
+        if days > 1 and time.time() < float(self.state.get("skip_unlock_ts", 0)):
+            self._toast(f"Locked! Wait {int(self.state['skip_unlock_ts'] - time.time())}s"); return self._refresh_ui()
+        nw1 = math_engine.net_worth(self.state, self.state["stocks"])
+        self.state["headline"] = math_engine.advance_market(self.state["stocks"], days)
+        self.state["day"] = int(self.state.get("day", 1)) + days
+        if self.state.get("debt", 0) > 0: math_engine.accrue_loan_interest(self.state, days, math_engine.net_worth(self.state, self.state["stocks"]), self.state["stocks"])
+        if days >= 7: math_engine.apply_skip_cooldown(self.state, days)
+        nw2 = math_engine.net_worth(self.state, self.state["stocks"])
+        self.active_case = math_engine.evaluate_court_trigger(self.state, (nw2 - nw1) / max(nw1, 1.0), days, nw2)
+        self._sync_cloud(); self._refresh_ui()
 
-        rows: List[ft.Control] = []
-        for sym, info in self.assets.items():
-            price = info["price"]
-            prev = info["prev_price"]
-            delta = price - prev
-            delta_pct = (delta / prev * 100.0) if prev else 0.0
-            delta_color = NEON_EMERALD if delta >= 0 else NEON_ROSE
-            delta_sign = "+" if delta >= 0 else ""
-            owned = self.holdings.get(sym, 0)
+    def _handle_court(self, choice):
+        if self.active_case: self._toast(str(math_engine.resolve_court_case(self.state, self.active_case, choice))); self.active_case = None; self._sync_cloud(); self._refresh_ui()
 
-            rows.append(
-                ft.Container(
-                    bgcolor=BG_CARD,
-                    border=ft.Border.all(1, BORDER_SUBTLE),
-                    border_radius=10,
-                    padding=10,
-                    content=ft.Row(
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        wrap=True,
-                        spacing=8,
-                        run_spacing=8,
-                        controls=[
-                            ft.Column(
-                                spacing=2,
-                                controls=[
-                                    ft.Row(
-                                        spacing=6,
-                                        controls=[
-                                            ft.Text(sym, size=15, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                                            ft.Text(info["name"], size=11, color=TEXT_MUTED),
-                                        ],
-                                    ),
-                                    ft.Text(f"Owned: {owned} | ${price:,.2f} ({delta_sign}{delta_pct:.2f}%)", size=11, color=delta_color),
-                                ],
-                            ),
-                            ft.Row(
-                                spacing=6,
-                                wrap=True,
-                                controls=[
-                                    ft.Button(
-                                        "BUY 1",
-                                        bgcolor=BG_ELEVATED,
-                                        color=NEON_EMERALD,
-                                        style=ft.ButtonStyle(
-                                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                            side=ft.BorderSide(1, NEON_EMERALD),
-                                            shape=ft.RoundedRectangleBorder(radius=8),
-                                        ),
-                                        on_click=lambda e, s=sym: self._trade(s, 1),
-                                    ),
-                                    ft.Button(
-                                        "SELL 1",
-                                        bgcolor=BG_ELEVATED,
-                                        color=NEON_ROSE,
-                                        style=ft.ButtonStyle(
-                                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                            side=ft.BorderSide(1, NEON_ROSE),
-                                            shape=ft.RoundedRectangleBorder(radius=8),
-                                        ),
-                                        on_click=lambda e, s=sym: self._trade(s, -1),
-                                    ),
-                                ],
-                            ),
-                        ],
-                    ),
-                )
-            )
-        self.market_list.controls = rows
-        self.page.update()
+    def _borrow(self, amt):
+        got = math_engine.take_loan(self.state, amt, math_engine.net_worth(self.state, self.state["stocks"]))
+        self._toast(f"Borrowed ${got:,.0f}" if got > 0 else "Credit limit hit!"); self._sync_cloud(); self._refresh_ui()
 
-    def build(self) -> ft.Control:
-        header = ft.Container(
-            bgcolor=BG_SURFACE,
-            border=ft.Border.all(1, BORDER_SUBTLE),
-            border_radius=12,
-            padding=12,
-            content=ft.Row(
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                wrap=True,
-                spacing=10,
-                run_spacing=8,
-                controls=[
-                    ft.Row(
-                        spacing=8,
-                        controls=[
-                            ft.IconButton(
-                                icon=ft.Icons.ARROW_BACK,
-                                icon_color=TEXT_PRIMARY,
-                                tooltip="Exit to Hub",
-                                on_click=lambda e: self.on_exit(),
-                            ),
-                            ft.Column(
-                                spacing=1,
-                                controls=[
-                                    ft.Text("QDOT MARKET", size=16, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
-                                    self.sync_badge,
-                                ],
-                            ),
-                        ],
-                    ),
-                    ft.Row(
-                        spacing=14,
-                        wrap=True,
-                        controls=[
-                            ft.Column(
-                                spacing=1,
-                                controls=[
-                                    ft.Text("AVAILABLE CASH", size=9, color=TEXT_MUTED),
-                                    self.cash_text,
-                                ],
-                            ),
-                            ft.Column(
-                                spacing=1,
-                                controls=[
-                                    ft.Text("NET WORTH", size=9, color=TEXT_MUTED),
-                                    self.net_worth_text,
-                                ],
-                            ),
-                        ],
-                    ),
-                ],
-            ),
-        )
+    def _repay(self, amt):
+        paid = math_engine.repay_loan(self.state, amt)
+        self._toast(f"Repaid ${paid:,.0f}" if paid > 0 else "Nothing repaid."); self._sync_cloud(); self._refresh_ui()
 
-        time_skip_panel = ft.Container(
-            bgcolor=BG_SURFACE,
-            border=ft.Border.all(1, NEON_CYAN),
-            border_radius=12,
-            padding=10,
-            content=ft.Row(
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                wrap=True,
-                spacing=8,
-                run_spacing=8,
-                controls=[
-                    ft.Row(
-                        spacing=8,
-                        controls=[
-                            ft.Icon(ft.Icons.SCHEDULE, color=NEON_CYAN, size=18),
-                            self.day_text,
-                        ],
-                    ),
-                    ft.Row(
-                        spacing=6,
-                        wrap=True,
-                        controls=[
-                            ft.Button(
-                                "+1D",
-                                icon=ft.Icons.FAST_FORWARD,
-                                bgcolor=BG_ELEVATED,
-                                color=NEON_EMERALD,
-                                style=ft.ButtonStyle(
-                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                    side=ft.BorderSide(1, NEON_EMERALD),
-                                    shape=ft.RoundedRectangleBorder(radius=8),
-                                ),
-                                on_click=lambda e: self._skip_days(1),
-                            ),
-                            ft.Button(
-                                "+7D",
-                                icon=ft.Icons.DOUBLE_ARROW,
-                                bgcolor=BG_ELEVATED,
-                                color=NEON_CYAN,
-                                style=ft.ButtonStyle(
-                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                    side=ft.BorderSide(1, NEON_CYAN),
-                                    shape=ft.RoundedRectangleBorder(radius=8),
-                                ),
-                                on_click=lambda e: self._skip_days(7),
-                            ),
-                            ft.Button(
-                                "+30D",
-                                icon=ft.Icons.CALENDAR_MONTH,
-                                bgcolor=BG_ELEVATED,
-                                color=NEON_AMBER,
-                                style=ft.ButtonStyle(
-                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                    side=ft.BorderSide(1, NEON_AMBER),
-                                    shape=ft.RoundedRectangleBorder(radius=8),
-                                ),
-                                on_click=lambda e: self._skip_days(30),
-                            ),
-                        ],
-                    ),
-                ],
-            ),
-        )
+    def _upgrade_lawyer(self):
+        t = int(self.state.get("lawyer_tier", 1))
+        if t >= 5 or self.state["cash"] < 5000.0 * t: return self._toast("Max tier or low cash!")
+        self.state["cash"] -= 5000.0 * t; self.state["lawyer_tier"] = t + 1; self._toast(f"Lawyer Tier {t+1}!"); self._sync_cloud(); self._refresh_ui()
+    def _build_market_view(self):
+        q = self.search_q.strip().lower()
+        filt = [s for s in self.state["stocks"] if (self.sector_filter == "ALL" or s.get("sector") == self.sector_filter) and (not q or q in s["ticker"].lower() or q in s["name"].lower())]
+        tp = max(1, math.ceil(len(filt) / self.per_page)); self.page_idx = max(0, min(self.page_idx, tp - 1))
+        items = filt[self.page_idx * self.per_page : (self.page_idx + 1) * self.per_page]
+        chips = [ft.ElevatedButton(sc, bgcolor=NEON_CYAN if self.sector_filter == sc else BG_ELEVATED, color=BG_OBSIDIAN if self.sector_filter == sc else TEXT_PRIMARY, on_click=lambda e, x=sc: self._set_sec(x)) for sc in ["ALL", "Tech", "Pharma", "Energy", "Finance", "Retail"]]
+        cards = [ft.Container(bgcolor=BG_CARD, border=ft.Border.all(1, BORDER_SUBTLE), border_radius=10, padding=10, content=ft.Column(spacing=6, controls=[
+            ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True, controls=[ft.Text(f"{s['ticker']} • {s['name']} ({s['sector']}) | Owned: {self.state['portfolio'].get(s['ticker'], {}).get('qty', 0)}", size=12, color=TEXT_PRIMARY), ft.Text(f"${s['price']:,.2f}", size=13, weight=ft.FontWeight.BOLD, color=NEON_EMERALD)]),
+            ft.Row(spacing=6, wrap=True, controls=[ft.OutlinedButton("BUY 1", on_click=lambda e, tk=s['ticker']: self._trade(tk, 1)), ft.OutlinedButton("BUY 10", on_click=lambda e, tk=s['ticker']: self._trade(tk, 10)), ft.OutlinedButton("SELL 1", on_click=lambda e, tk=s['ticker']: self._trade(tk, -1)), ft.OutlinedButton("SELL 10", on_click=lambda e, tk=s['ticker']: self._trade(tk, -10))])
+        ])) for s in items]
+        return ft.Column(spacing=8, controls=[ft.TextField(value=self.search_q, hint_text="Search 100+ companies...", on_submit=lambda e: self._set_q(e.control.value or "")), ft.Row(spacing=6, scroll=ft.ScrollMode.AUTO, controls=chips), *cards, ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[ft.OutlinedButton("PREV", on_click=lambda e: self._pg(-1)), ft.Text(f"{self.page_idx+1}/{tp} ({len(filt)})", size=12, color=TEXT_MUTED), ft.OutlinedButton("NEXT", on_click=lambda e: self._pg(1))])])
 
-        ticker_bar = ft.Container(
-            bgcolor=BG_CARD,
-            border=ft.Border.all(1, BORDER_SUBTLE),
-            border_radius=10,
-            padding=ft.Padding.symmetric(horizontal=12, vertical=8),
-            content=ft.Row(
-                spacing=8,
-                controls=[
-                    ft.Icon(ft.Icons.CAMPAIGN, color=NEON_EMERALD, size=16),
-                    ft.Container(expand=True, content=self.news_text),
-                ],
-            ),
-        )
+    def _build_bank_view(self):
+        nw, debt, t = math_engine.net_worth(self.state, self.state["stocks"]), float(self.state.get("debt", 0)), int(self.state.get("lawyer_tier", 1))
+        return ft.Column(spacing=10, controls=[ft.Container(bgcolor=BG_CARD, border_radius=12, padding=14, content=ft.Column(spacing=8, controls=[
+            ft.Text(f"DEBT: ${debt:,.2f} | APR: {math_engine.get_dynamic_apr(debt, nw)*100:.1f}% | LAWYER TIER: {t}/5", size=12, color=NEON_CYAN),
+            ft.Row(spacing=8, wrap=True, controls=[ft.ElevatedButton("BORROW $5K", bgcolor=NEON_AMBER, color=BG_OBSIDIAN, on_click=lambda e: self._borrow(5000)), ft.ElevatedButton("BORROW $25K", bgcolor=NEON_AMBER, color=BG_OBSIDIAN, on_click=lambda e: self._borrow(25000)), ft.OutlinedButton("REPAY $5K", on_click=lambda e: self._repay(5000)), ft.OutlinedButton("REPAY ALL", on_click=lambda e: self._repay(debt)), ft.ElevatedButton(f"UPGRADE LAWYER (${5000*t:,.0f})", bgcolor=NEON_CYAN, color=BG_OBSIDIAN, on_click=lambda e: self._upgrade_lawyer())])
+        ]))])
 
-        self.page.run_task(self.initialize_save_state)
+    def _set_sec(self, x): self.sector_filter, self.page_idx = x, 0; self._refresh_ui()
+    def _set_q(self, q): self.search_q, self.page_idx = q, 0; self._refresh_ui()
+    def _pg(self, d): self.page_idx += d; self._refresh_ui()
+    def _sub(self, tab): self.sub_tab = tab; self._refresh_ui()
 
-        return ft.Container(
-            expand=True,
-            bgcolor=BG_OBSIDIAN,
-            padding=ft.Padding.only(left=12, right=12, top=12, bottom=24),
-            content=ft.Column(
-                expand=True,
-                scroll=ft.ScrollMode.AUTO,
-                spacing=10,
-                controls=[
-                    header,
-                    time_skip_panel,
-                    ticker_bar,
-                    self.market_list,
-                ],
-            ),
-        )
+    def _refresh_ui(self):
+        nw, cash, debt, day = math_engine.net_worth(self.state, self.state["stocks"]), float(self.state["cash"]), float(self.state["debt"]), int(self.state["day"])
+        rem = max(0, int(float(self.state.get("skip_unlock_ts", 0)) - time.time()))
+        hdr = ft.Container(bgcolor=BG_SURFACE, border_radius=12, padding=12, content=ft.Column(spacing=6, controls=[
+            ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[ft.IconButton(icon=ft.Icons.ARROW_BACK, on_click=lambda e: self.on_exit()), ft.Text(f"DAY {day} • SKIP: {'LOCKED '+str(rem)+'s' if rem>0 else 'READY'}", size=12, weight=ft.FontWeight.BOLD, color=NEON_ROSE if rem>0 else NEON_EMERALD)]),
+            ft.Text(f"CASH: ${cash:,.2f} | NW: ${nw:,.2f} | DEBT: ${debt:,.2f}", size=12, weight=ft.FontWeight.BOLD, color=NEON_EMERALD),
+            ft.Row(spacing=6, wrap=True, controls=[ft.ElevatedButton("+1D", on_click=lambda e: self._skip_days(1)), ft.ElevatedButton("+7D", on_click=lambda e: self._skip_days(7)), ft.ElevatedButton("+30D", on_click=lambda e: self._skip_days(30)), ft.ElevatedButton("+90D", on_click=lambda e: self._skip_days(90))]),
+            ft.Text(self.state.get("headline", ""), size=11, color=NEON_CYAN)
+        ]))
+        nav = ft.Row(spacing=6, controls=[ft.ElevatedButton("EXCHANGE (100+)", expand=True, on_click=lambda e: self._sub("market")), ft.ElevatedButton("BANK & LAWYER", expand=True, on_click=lambda e: self._sub("bank"))])
+        body = [hdr, nav]
+        if self.active_case: body.append(ft.Container(bgcolor=BG_ELEVATED, border=ft.Border.all(2, NEON_ROSE), border_radius=10, padding=12, content=ft.Column(spacing=6, controls=[ft.Text(f"⚖️ SEC CASE: {self.active_case.get('charge')} (${self.active_case.get('fine',0):,.0f})", color=NEON_ROSE), ft.Row(spacing=8, controls=[ft.ElevatedButton("FIGHT", on_click=lambda e: self._handle_court("fight")), ft.ElevatedButton("SETTLE", on_click=lambda e: self._handle_court("settle"))])])))
+        body.append(self._build_market_view() if self.sub_tab == "market" else self._build_bank_view())
+        self.root.content = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=10, controls=body); self.page.update()
+
+    def build(self): self._refresh_ui(); return self.root
+
+def build_game_view(page, on_exit=None): return QDotMarketBridge(page, "OFFLINE", on_exit or (lambda: None)).build()
