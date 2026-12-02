@@ -398,7 +398,7 @@ class QDotMarketBridge:
             rows.append(
                 ft.Container(
                     bgcolor=BG_CARD,
-                    border=ft.border.all(1, BORDER_SUBTLE),
+                    border=ft.Border.all(1, BORDER_SUBTLE),
                     border_radius=10,
                     padding=10,
                     content=ft.Row(
@@ -430,7 +430,7 @@ class QDotMarketBridge:
                                         bgcolor=BG_ELEVATED,
                                         color=NEON_EMERALD,
                                         style=ft.ButtonStyle(
-                                            padding=ft.padding.symmetric(horizontal=10, vertical=6),
+                                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                             side=ft.BorderSide(1, NEON_EMERALD),
                                             shape=ft.RoundedRectangleBorder(radius=8),
                                         ),
@@ -441,7 +441,7 @@ class QDotMarketBridge:
                                         bgcolor=BG_ELEVATED,
                                         color=NEON_ROSE,
                                         style=ft.ButtonStyle(
-                                            padding=ft.padding.symmetric(horizontal=10, vertical=6),
+                                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                             side=ft.BorderSide(1, NEON_ROSE),
                                             shape=ft.RoundedRectangleBorder(radius=8),
                                         ),
@@ -459,7 +459,7 @@ class QDotMarketBridge:
     def build(self) -> ft.Control:
         header = ft.Container(
             bgcolor=BG_SURFACE,
-            border=ft.border.all(1, BORDER_SUBTLE),
+            border=ft.Border.all(1, BORDER_SUBTLE),
             border_radius=12,
             padding=12,
             content=ft.Row(
@@ -513,7 +513,7 @@ class QDotMarketBridge:
 
         time_skip_panel = ft.Container(
             bgcolor=BG_SURFACE,
-            border=ft.border.all(1, NEON_CYAN),
+            border=ft.Border.all(1, NEON_CYAN),
             border_radius=12,
             padding=10,
             content=ft.Row(
@@ -540,7 +540,7 @@ class QDotMarketBridge:
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_EMERALD,
                                 style=ft.ButtonStyle(
-                                    padding=ft.padding.symmetric(horizontal=10, vertical=6),
+                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                     side=ft.BorderSide(1, NEON_EMERALD),
                                     shape=ft.RoundedRectangleBorder(radius=8),
                                 ),
@@ -552,7 +552,7 @@ class QDotMarketBridge:
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_CYAN,
                                 style=ft.ButtonStyle(
-                                    padding=ft.padding.symmetric(horizontal=10, vertical=6),
+                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                     side=ft.BorderSide(1, NEON_CYAN),
                                     shape=ft.RoundedRectangleBorder(radius=8),
                                 ),
@@ -564,7 +564,7 @@ class QDotMarketBridge:
                                 bgcolor=BG_ELEVATED,
                                 color=NEON_AMBER,
                                 style=ft.ButtonStyle(
-                                    padding=ft.padding.symmetric(horizontal=10, vertical=6),
+                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                                     side=ft.BorderSide(1, NEON_AMBER),
                                     shape=ft.RoundedRectangleBorder(radius=8),
                                 ),
@@ -578,9 +578,9 @@ class QDotMarketBridge:
 
         ticker_bar = ft.Container(
             bgcolor=BG_CARD,
-            border=ft.border.all(1, BORDER_SUBTLE),
+            border=ft.Border.all(1, BORDER_SUBTLE),
             border_radius=10,
-            padding=ft.padding.symmetric(horizontal=12, vertical=8),
+            padding=ft.Padding.symmetric(horizontal=12, vertical=8),
             content=ft.Row(
                 spacing=8,
                 controls=[
@@ -595,7 +595,7 @@ class QDotMarketBridge:
         return ft.Container(
             expand=True,
             bgcolor=BG_OBSIDIAN,
-            padding=ft.padding.only(left=12, right=12, top=12, bottom=24),
+            padding=ft.Padding.only(left=12, right=12, top=12, bottom=24),
             content=ft.Column(
                 expand=True,
                 scroll=ft.ScrollMode.AUTO,
