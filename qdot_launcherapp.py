@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 import flet as ft
 import httpx
 
-from qdotgamebridge import (
+from qdot_gamebridge import (
     BG_CARD,
     BG_ELEVATED,
     BG_OBSIDIAN,

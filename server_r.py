@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from supabase import Client, create_client
 
-from qdotlauncherapp import main as flet_main
+from qdot_launcherapp import main as flet_main
 
 # ==============================================================================
 # QDOT LAUNCHER v3.0 - AAA CONSOLE EDITION (UNIFIED RENDER API + WEB HOST)
